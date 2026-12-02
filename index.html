@@ -186,6 +186,7 @@ body.qm #opts{box-shadow:inset 0 -3px 0 #e33}
 #ft{grid-column:1/-1;grid-row:-2/-1;display:flex;align-items:center;justify-content:center;gap:10px;height:34px;padding:0 10px;background:var(--p);border-top:1px solid var(--b);color:var(--m);font-size:11px;letter-spacing:.2px;white-space:nowrap;overflow:hidden;user-select:none}
 #ft img{height:24px;width:auto;flex:none;pointer-events:none;-webkit-user-drag:none}
 #ft span{overflow:hidden;text-overflow:ellipsis}
+.lowend *{transition:none!important;animation:none!important;backdrop-filter:none!important;text-shadow:none!important}
 </style></head><body>
 
 <header><img id="logo" alt="Fotoshop" title="Fotoshop"><div id="mb"></div><div id="hid">
@@ -399,9 +400,17 @@ function renderTo(g){g.clearRect(0,0,D.w,D.h);
  }
  g.globalAlpha=1;g.globalCompositeOperation='source-over';g.filter='none'}
 function render(){renderTo(cx)}
+let _mvq=0;function mvFrame(){if(_mvq)return;_mvq=requestAnimationFrame(()=>{_mvq=0;render();ovr()})}   /* gabungkan banyak event pointer jadi 1 render per frame */
 const snap=()=>({sel:SEL&&SEL.m?{m:cl(SEL.m)}:null,w:D.w,h:D.h,a:L.indexOf(A),L:L.map(l=>({...l,f:{...l.f},c:cl(l.c)}))});
+const PERF=(()=>{let p=null;try{p=window.electronAPI&&window.electronAPI.perf}catch(e){}
+ if(!p){const m=(navigator.deviceMemory||8)*1024,c=navigator.hardwareConcurrency||4;p={mem:m,cores:c,lowEnd:m<=6144||c<=4}}return p})();
+if(PERF.lowEnd)document.documentElement.classList.add('lowend');
 var HSEL=null,HLBL=null,HMENU='';
-function push(label){const s=snap();s.n=label||hLabel();H.push(s);if(H.length>30)H.shift();R=[];HSEL=SEL;ui()}
+/* riwayat undo dibatasi juga oleh memori (bukan hanya jumlah) supaya PC RAM kecil tetap lancar */
+const HB=()=>PERF.lowEnd?400e6:1400e6,HN=()=>PERF.lowEnd?20:30;
+function push(label){const s=snap();s.n=label||hLabel();s.bytes=s.L.reduce((a,l)=>a+l.c.width*l.c.height*4,0)+(s.sel?D.w*D.h*4:0);H.push(s);
+ let tot=H.reduce((a,x)=>a+(x.bytes||0),0);while(H.length>2&&(H.length>HN()||tot>HB())){tot-=H.shift().bytes||0}
+ R=[];HSEL=SEL;ui()}
 function restore(s){D.w=s.w;D.h=s.h;L=s.L.map(l=>({...l,f:{...l.f},c:cl(l.c)}));A=L[s.a]||L[0];SEL=s.sel?{m:cl(s.sel.m)}:null;HSEL=SEL;sync();try{ovr()}catch(e){}}
 function undo(){if(H.length<2)return;R.push(H.pop());restore(H[H.length-1])}
 function redo(){if(!R.length)return;const s=R.pop();H.push(s);restore(s)}
@@ -759,6 +768,39 @@ function layerBar(){if(document.getElementById('lbar'))return;const FD='<path d=
  document.getElementById('ly').after(bar)}
 const GRP_ICON=`<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="color-mix(in srgb,currentColor 28%,transparent)"/></svg>`;
 let lyDrag=null;
+/* ===== Drag & drop layer: tarik ke atas / bawah / ke dalam folder layer lain ===== */
+function lyZone(e,d,l){const r=d.getBoundingClientRect(),y=(e.clientY-r.top)/Math.max(1,r.height);
+ if(l.isGroup&&!(lyDrag&&lyDrag.isGroup))return y<.25?'above':y>.75?'below':'into';
+ return y<.5?'above':'below'}
+function lyMark(d,z,gh){const a='var(--a,#4c8dff)';d.style.outline=z=='into'?'2px solid '+a:'';d.style.outlineOffset='-2px';
+ d.style.boxShadow=z=='above'?'inset 0 3px 0 '+a:z=='below'?'inset 0 -3px 0 '+a:(gh?'inset 3px 0 0 color-mix(in srgb,var(--t) 22%,transparent)':'')}
+function lyUnmark(d,gh){d.style.outline='';d.style.boxShadow=gh?'inset 3px 0 0 color-mix(in srgb,var(--t) 22%,transparent)':''}
+function lyAutoScroll(e){const r=ly.getBoundingClientRect();if(e.clientY<r.top+28)ly.scrollTop-=14;else if(e.clientY>r.bottom-28)ly.scrollTop+=14}
+function lyMove(mv,l,z){
+ if(!mv||!l||mv===l||!L.includes(mv)||!L.includes(l)){ui();return}
+ const kids=h=>{const r=[],w=x=>L.forEach(y=>{if(y.inGroup===x.id&&!r.includes(y)){r.push(y);if(y.isGroup)w(y)}});w(h);return r};
+ let mvs;
+ if(mv.isGroup)mvs=[mv,...kids(mv)];
+ else if(SELL.size>1&&SELL.has(mv))mvs=[...SELL].filter(x=>!x.isGroup&&L.includes(x)&&(x===mv||!x.lock));
+ else mvs=[mv];
+ mvs=L.filter(x=>mvs.includes(x));
+ let tgt=l,pos=z;
+ if(mv.isGroup){ /* folder dipindah sebagai satu blok, tidak bersarang */
+  while(tgt.inGroup){const h=L.find(x=>x.isGroup&&x.id===tgt.inGroup);if(!h)break;tgt=h}
+  if(pos=='into')pos='below'}
+ if(mvs.includes(tgt)){ui();return}
+ const blk=tgt.isGroup?[tgt,...kids(tgt)]:[tgt];
+ L=L.filter(x=>!mvs.includes(x));
+ let idx,grp=null;
+ if(pos=='above'){idx=L.indexOf(tgt)+1;grp=tgt.inGroup||null}
+ else if(pos=='into'){idx=L.indexOf(tgt);grp=tgt.id;tgt.open=true}
+ else if(tgt.isGroup&&tgt.open&&!mv.isGroup){idx=L.indexOf(tgt);grp=tgt.id}
+ else{idx=Math.min(...blk.map(x=>L.indexOf(x)));grp=tgt.inGroup||null;
+  if(idx<=0&&L[0]&&L[0].lock&&!L[0].isGroup)idx=1}   /* jangan masuk di bawah layer Background yang terkunci */
+ L.splice(idx,0,...mvs);
+ if(mv.isGroup)delete mv.inGroup;
+ else mvs.forEach(x=>{if(grp!=null)x.inGroup=grp;else delete x.inGroup});
+ push('Pindah layer');sync()}
 function ui(){
  ly.innerHTML='';
  const revL=[...L].reverse();
@@ -785,30 +827,18 @@ function ui(){
   }
   const s=document.createElement('span');s.textContent=l.name;if(l.lock)s.style.fontStyle='italic';if(l.isGroup)s.style.fontWeight='600';d.append(s);
   if(!l.isGroup)d.append(lockEl(l));
-  d.draggable=true;
-  d.ondragstart=e=>{lyDrag=l;e.dataTransfer.effectAllowed='move';d.style.opacity='.5'};
-  d.ondragend=()=>{d.style.opacity=''};
-  d.ondragover=e=>{e.preventDefault();d.style.boxShadow='inset 0 -2px 0 var(--a)'};
-  d.ondragleave=()=>{d.style.boxShadow=gh?'inset 3px 0 0 color-mix(in srgb,var(--t) 22%,transparent)':''};
-  d.ondrop=e=>{e.preventDefault();d.style.boxShadow='';if(!lyDrag||lyDrag===l)return;
-   const mv=lyDrag;
-   if(mv.isGroup){
-    /* pindahkan folder beserta isinya sebagai satu blok */
-    const blk=L.filter(x=>x===mv||x.inGroup===mv.id);if(blk.includes(l))return;
-    const h2=l.isGroup?l:(l.inGroup?grpHead(l.inGroup):null);
-    const anchor=h2?L.find(x=>x===h2||x.inGroup===h2.id):l;
-    L=L.filter(x=>!blk.includes(x));L.splice(L.indexOf(anchor),0,...blk);
-   } else {
-    L=L.filter(x=>x!==mv);L.splice(L.indexOf(l),0,mv);
-    if(l.isGroup){mv.inGroup=l.id;l.open=true}      /* jatuhkan ke folder → masuk grup */
-    else if(l.inGroup)mv.inGroup=l.inGroup;         /* jatuhkan ke anggota → ikut grup itu */
-    else delete mv.inGroup;                         /* jatuhkan ke layer biasa → keluar grup */
-   }
-   push();sync()};
+  d.draggable=true;d._l=l;
+  d.ondragstart=e=>{lyDrag=l;e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',l.name||'layer')}catch(_){}setTimeout(()=>{d.style.opacity='.5'},0)};
+  d.ondragend=()=>{if(lyDrag){lyDrag=null;ui()}};
+  d.ondragover=e=>{if(!lyDrag)return;e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='move';lyAutoScroll(e);lyMark(d,lyZone(e,d,l),gh)};
+  d.ondragleave=e=>{if(e.relatedTarget&&d.contains(e.relatedTarget))return;lyUnmark(d,gh)};
+  d.ondrop=e=>{e.preventDefault();e.stopPropagation();const z=lyZone(e,d,l),mv=lyDrag;lyDrag=null;lyUnmark(d,gh);lyMove(mv,l,z)};
   d.onclick=e=>{if(e.ctrlKey||e.metaKey){A=l;loadLayerSel(l,e.shiftKey?'add':e.altKey?'sub':'new');ui();return}if(e.shiftKey){SELL.has(l)?SELL.delete(l):SELL.add(l);if(A)SELL.add(A)}else SELL.clear();A=l;ui()};
   d.ondblclick=()=>askBox(l.isGroup?'Nama grup':'Nama layer',l.name,n=>{if(n){l.name=n;ui()}});
   d.oncontextmenu=e=>{e.preventDefault();if(!SELL.has(l)){SELL.clear();A=l;ui()}openLayerMenu(l,e.clientX,e.clientY)};
   ly.append(d)});
+ ly.ondragover=e=>{if(!lyDrag)return;e.preventDefault();lyAutoScroll(e)};
+ ly.ondrop=e=>{if(!lyDrag)return;e.preventDefault();const rows=ly.querySelectorAll('.ly'),last=rows.length&&rows[rows.length-1]._l,mv=lyDrag;lyDrag=null;if(last)lyMove(mv,last,'below');else ui()};
  layerBar();
  const ub=document.getElementById('lUngrp');if(ub)ub.disabled=!grpOfActive();
  if(typeof dockUpdate=='function')dockUpdate();
@@ -988,7 +1018,7 @@ st.onpointermove=e=>{if(!drag)return;
  else if(T=='brush'||T=='eraser'){const bq=lockP(p,e);if(bq.x!=drag.last.x||bq.y!=drag.last.y){stroke(drag.last,bq);drag.last=bq}}
  else if(drag.xr){const f=drag.xr,S=XFS;drag.did=1;let a=f.r0+Math.atan2(p.y-f.c.y,p.x-f.c.x)-f.a0;if(e.shiftKey){const k=Math.PI/12;a=Math.round(a/k)*k}S.a=a;S.cx=f.c.x;S.cy=f.c.y;setRotCur();if(xfBake(S)){render();ovr()}}
  else if(drag.xf){const f=drag.xf,S=XFS;drag.did=1;const co=Math.cos(f.a),si=Math.sin(f.a),q=xfLocal(p,f.c,f.a),sx=f.i==0||f.i==3?-1:1,sy=f.i<2?-1:1,ax=-sx*f.w/2,ay=-sy*f.h/2;let w=Math.abs(q.x-ax),h=Math.abs(q.y-ay);if(!e.shiftKey){const k=Math.max(w/f.w,h/f.h);w=f.w*k;h=f.h*k}w=Math.max(4,Math.round(w));h=Math.max(4,Math.round(h));const lx=ax+sx*w/2,ly=ay+sy*h/2;S.w=w;S.h=h;S.cx=f.c.x+lx*co-ly*si;S.cy=f.c.y+lx*si+ly*co;if(xfBake(S)){render();ovr()}}
- else if(T=='move'||drag.mv){if(!drag.ls)drag.ls=[...new Set([...SELL,...(A.isGroup?L.filter(x=>x.inGroup===A.id):[])])].filter(l=>l!==A&&!l.lock).map(l=>[l,l.x,l.y]);const mq=e.shiftKey?snap45(drag.s,p):p;A.x=Math.round(drag.l.x+mq.x-drag.s.x);A.y=Math.round(drag.l.y+mq.y-drag.s.y);drag.ls.forEach(([l,x,y])=>{l.x=x+Math.round(mq.x-drag.s.x);l.y=y+Math.round(mq.y-drag.s.y)});render();ovr()}
+ else if(T=='move'||drag.mv){if(!drag.ls)drag.ls=[...new Set([...SELL,...(A.isGroup?L.filter(x=>x.inGroup===A.id):[])])].filter(l=>l!==A&&!l.lock).map(l=>[l,l.x,l.y]);const mq=e.shiftKey?snap45(drag.s,p):p;A.x=Math.round(drag.l.x+mq.x-drag.s.x);A.y=Math.round(drag.l.y+mq.y-drag.s.y);drag.ls.forEach(([l,x,y])=>{l.x=x+Math.round(mq.x-drag.s.x);l.y=y+Math.round(mq.y-drag.s.y)});mvFrame()}
  else{ovr();drag.e=p;if(T=='lasso'){drag.pts=drag.pts||[drag.s];const lq=lockP(p,e);drag.last=lq;drag.pts.push(lq);ox.save();ox.shadowColor='#000';ox.shadowBlur=2;ox.lineWidth=Math.max(1,1/V.s);ox.setLineDash([5,4]);ox.strokeStyle='#fff';ox.beginPath();drag.pts.forEach((q,i)=>i?ox.lineTo(q.x,q.y):ox.moveTo(q.x,q.y));ox.stroke();ox.restore()}else if(T=='sel'||T=='esel'){ox.save();ox.shadowColor='#000';ox.shadowBlur=2;ox.lineWidth=Math.max(1,1/V.s);ox.setLineDash([5,4]);ox.strokeStyle='#fff';ox.beginPath();selPath(ox,drag.s,p,drag.mod={sh:e.shiftKey,al:e.altKey});ox.stroke();ox.restore()}else if(T=='crop'){ox.save();ox.fillStyle='#0008';ox.fillRect(0,0,D.w,D.h);ox.clearRect(drag.s.x,drag.s.y,p.x-drag.s.x,p.y-drag.s.y);ox.setLineDash([6,4]);ox.strokeStyle='#fff';ox.strokeRect(drag.s.x,drag.s.y,p.x-drag.s.x,p.y-drag.s.y);ox.restore()}else shape(ox,drag.s,p,0,0)}};
 st.onpointerup=e=>{if(!drag)return;const d=drag;drag=null;BMS=null;if(d.pan)return;if((T=='brush'||T=='eraser'||T=='heal'||(T=='clone'&&d.cl))&&d.last)LSP={x:d.last.x,y:d.last.y,l:A,d:cur};if(NT.has(T)){newUp(d,pt(e),e);return}const p=d.e||pt(e);bk=null;ovr();
  if(d.xf||d.xr||d.mv){if((d.xf||d.xr)&&!d.did){ovr();return}push();if(XFS)XFS.hs=H[H.length-1];ovr();return}
@@ -1039,6 +1069,25 @@ addEventListener('keydown',e=>{if(document.body.classList.contains('home'))retur
  if(k=='['){sz.value=Math.max(1,sz.value-4);sz.dispatchEvent(new Event('input'))}else if(k==']'){sz.value=+sz.value+4;sz.dispatchEvent(new Event('input'))}
  else{const t=TOOLS.find(t=>t[1].toLowerCase()==k);if(t)setT(t[0])}});
 addEventListener('keyup',e=>{if(e.key==' ')sp=false});
+/* ---- Move Tool: geser dengan tombol panah (1 px, Shift = 10 px). Beberapa ketukan beruntun = 1 langkah undo ---- */
+let _ngD=0,_ngT=0;
+function nudgeCommit(){clearTimeout(_ngT);if(_ngD){_ngD=0;push('Pindah (panah)')}}
+addEventListener('keydown',e=>{
+ if(T!='move'||drag||document.body.classList.contains('home'))return;
+ if(e.ctrlKey||e.metaKey||e.altKey)return;
+ const dx=e.key=='ArrowLeft'?-1:e.key=='ArrowRight'?1:0,dy=e.key=='ArrowUp'?-1:e.key=='ArrowDown'?1:0;
+ if(!dx&&!dy)return;
+ const tg=e.target;if(tg&&(/INPUT|SELECT|TEXTAREA/.test(tg.tagName)||tg.isContentEditable))return;
+ if(document.querySelector('.fdlg,#dlg2,.mdl'))return;
+ if(!A||A.lock)return;
+ e.preventDefault();e.stopPropagation();
+ if(SEL&&!_ngD){addLayer('Dipindah',lift(1));SEL=null}   /* ada seleksi: isinya diangkat ke layer baru, sama seperti saat diseret */
+ const k=e.shiftKey?10:1,ls=[...new Set([...SELL,...(A.isGroup?L.filter(x=>x.inGroup===A.id):[])])].filter(l=>l!==A&&!l.lock);
+ A.x+=dx*k;A.y+=dy*k;ls.forEach(l=>{l.x+=dx*k;l.y+=dy*k});
+ _ngD=1;clearTimeout(_ngT);_ngT=setTimeout(nudgeCommit,450);
+ mvFrame()},true);
+addEventListener('keyup',e=>{if(/^Arrow/.test(e.key))nudgeCommit()});
+addEventListener('blur',nudgeCommit);
 $('#sAll').onclick=selOp.all;$('#sNone').onclick=selOp.none;$('#sInv').onclick=selOp.inv;$('#sDel').onclick=selOp.del;$('#sCpy').onclick=selOp.copy;
 const sc=()=>Math.max(1,+$('#sc').value)/100;
 $('#xL').onclick=()=>{const s=sc(),w=A.c.width,h=A.c.height;if(w*s>8000||h*s>8000)return msgBox('Terlalu besar (maks 8000px)');const mx=A.x+w/2,my=A.y+h/2;A.c=rs(A.c,w*s,h*s);A.x=Math.round(mx-A.c.width/2);A.y=Math.round(my-A.c.height/2);push();sync()};
@@ -1158,7 +1207,7 @@ const PT=(()=>{const c=mk(8,8),g=c.getContext('2d'),im=g.createImageData(8,8);fo
 let AN=null,ph=0;
 function edge(m,t){const I=cl(m),g=I.getContext('2d');g.globalCompositeOperation='destination-in';[[t,0],[-t,0],[0,t],[0,-t]].forEach(([x,y])=>g.drawImage(m,x,y));const E=cl(m),e=E.getContext('2d');e.globalCompositeOperation='destination-out';e.drawImage(I,0,0);return E}
 function ants(){const E=SEL.e,w=E.width,h=E.height;if(!AN||AN.width!=w||AN.height!=h)AN=mk(w,h);const g=AN.getContext('2d');g.globalCompositeOperation='source-over';g.clearRect(0,0,w,h);const p=g.createPattern(PT,'repeat');p.setTransform(new DOMMatrix().scale(Math.max(1,1/V.s)).translate(ph,0));g.fillStyle=p;g.fillRect(0,0,w,h);g.globalCompositeOperation='destination-in';g.drawImage(E,0,0);ox.drawImage(AN,0,0)}
-setInterval(()=>{if(SEL&&!drag&&!document.body.classList.contains('home')){ph=(ph+1)%8;ovr()}},120);
+setInterval(()=>{if(SEL&&!drag&&!document.body.classList.contains('home')){ph=(ph+1)%8;ovr()}},PERF.lowEnd?260:120);
 function accord(){document.querySelectorAll('#side h4.__none').forEach(h=>{const s=document.createElement('div');s.className='sec';let n=h.nextSibling;const mv=[];while(n&&n.tagName!='H4'){mv.push(n);n=n.nextSibling}mv.forEach(x=>s.append(x));h.after(s);const open=/^(Alat|Layer)$/.test(h.textContent);h.classList.toggle('cl',!open);s.hidden=!open;h.onclick=()=>{const c=!s.hidden;s.hidden=c;h.classList.toggle('cl',c)}})}
 function modal(msg,def,mode,cb){const o=document.createElement('div');o.id='dlg2';o.innerHTML='<div class="mbx"><p></p><input type="text"><div class="ab"><button class="pri">OK</button><button class="cn">Batal</button></div></div>';o.querySelector('p').textContent=msg;const i=o.querySelector('input'),cn=o.querySelector('.cn'),ok=o.querySelector('.pri');if(mode!='ask')i.style.display='none';if(mode=='msg')cn.style.display='none';i.value=def||'';document.body.append(o);const done=v=>{o.remove();if(v!=null&&cb)cb(v)};ok.onclick=()=>done(mode=='ask'?i.value:true);cn.onclick=()=>done(null);o.onkeydown=e=>{e.stopPropagation();if(e.key=='Enter')ok.click();if(e.key=='Escape')cn.click()};setTimeout(()=>(mode=='ask'?i:ok).focus(),30)}
 const askBox=(m,d,cb)=>modal(m,d,'ask',cb),confirmBox=(m,cb)=>modal(m,'','conf',cb),msgBox=m=>modal(m,'','msg');
@@ -1233,7 +1282,7 @@ const SELX=SEP+['#sAll|Semua','#sNone|Batal pilih','#sInv|Balik','#sDel|Hapus is
 const AL=(v,p)=>`<button class="ib" data-fn="al" data-v="${v}" title="Rata ${v}">${oic(p)}</button>`;
 const FONTS=[...fam.options].map(o=>o.value);
 const BARS={
- move:()=>`<label class="ob" title="Klik di kanvas langsung memilih layer teratas yang tidak terkunci dan pikselnya tidak transparan" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" id="autoSelChk" ${AUTOSEL?'checked':''}> Auto-Select</label>`+hint('Seret untuk memindahkan layer atau isi seleksi · Shift = lurus (45°)')+SEP+['#bFH|⇋ Balik H','#bFV|⇅ Balik V','#bRot|⟳ Putar 90°'].map(x=>{const[a,b]=x.split('|');return`<button class="ob" data-click="${a}">${b}</button>`}).join(''),
+ move:()=>`<label class="ob" title="Klik di kanvas langsung memilih layer teratas yang tidak terkunci dan pikselnya tidak transparan" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" id="autoSelChk" ${AUTOSEL?'checked':''}> Auto-Select</label>`+hint('Seret untuk memindahkan layer atau isi seleksi · Shift = lurus (45°) · Tombol panah = geser 1 px (Shift+panah = 10 px)')+SEP+['#bFH|⇋ Balik H','#bFV|⇅ Balik V','#bRot|⟳ Putar 90°'].map(x=>{const[a,b]=x.split('|');return`<button class="ob" data-click="${a}">${b}</button>`}).join(''),
  xf:()=>`<label class="ol">Skala<input type="number" class="nb" data-bind="#sc" min="1" max="800">%</label><button class="ob" data-click="#xL">Skala layer</button><button class="ob" data-click="#xD">Skala gambar</button><button class="ob" data-click="#xF">Pas kanvas</button>`+SEP+BTN('xfok','✓ Terapkan (Enter)')+BTN('xfno','✕ Batal (Esc)')+SEP+hint('Tarik sudut = skala (Shift = bebas) · seret di luar kotak = putar (Shift = kelipatan 15°) · seret isi = pindah'),
  sel:()=>MI(RCT)+SEP+`<label class="ol" title="Feather (px): tepi seleksi dilembutkan">Feather<input type="number" class="nb" data-bind="#sfea" min="0" max="250">px</label>`+SELX+SEP+hint('Shift = tambah · Alt = kurangi · Shift+Alt = irisan · saat menyeret: Shift = persegi, Alt = dari tengah · seret di dalam seleksi = geser seleksi'),
  esel:()=>MI(RCT)+SEP+`<label class="ol" title="Feather (px): tepi seleksi dilembutkan">Feather<input type="number" class="nb" data-bind="#sfea" min="0" max="250">px</label>`+SELX+SEP+hint('Shift = tambah · Alt = kurangi · Shift+Alt = irisan · saat menyeret: Shift = lingkaran, Alt = dari tengah · seret di dalam seleksi = geser seleksi'),
@@ -2423,30 +2472,57 @@ async function pdfBlob(c,q){const jb=new Uint8Array(await (await cBlob(c,'image/
  offs[5]=pos;add('5 0 obj\n<< /Length '+cs.length+' >>\nstream\n'+cs+'\nendstream\nendobj\n');
  const xr=pos;add('xref\n0 6\n0000000000 65535 f \n'+[1,2,3,4,5].map(i=>String(offs[i]).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+xr+'\n%%EOF\n');
  return new Blob(parts,{type:'application/pdf'})}
-/* ---- Penulis PSD (layer terpisah, RGB 8-bit, tanpa kompresi) ---- */
-function psdBlob(){saveDoc();const flat=flatCanvas('JPEG',1);
- const ls=L.filter(l=>!l.isGroup&&l.c&&l.c.width>0&&l.c.height>0);
+/* ---- Penulis PSD standar Photoshop: layer + folder (grup), kompresi RLE (PackBits), resolusi 72 dpi, gambar gabungan ---- */
+async function psdBlob(){saveDoc();const flat=flatCanvas('JPEG',1);
  const b16=v=>{const b=new Uint8Array(2);new DataView(b.buffer).setUint16(0,v&65535);return b},b32=v=>{const b=new Uint8Array(4);new DataView(b.buffer).setUint32(0,v>>>0);return b},str=t=>Uint8Array.from(t,c=>c.charCodeAt(0)&255);
  const cat=a=>{let n=0;a.forEach(x=>n+=x.length);const o=new Uint8Array(n);let q=0;a.forEach(x=>{o.set(x,q);q+=x.length});return o};
+ const tick=()=>new Promise(r=>setTimeout(r,0));
  const BM={'source-over':'norm',multiply:'mul ',screen:'scrn',overlay:'over',darken:'dark',lighten:'lite','color-dodge':'div ','color-burn':'idiv','hard-light':'hLit','soft-light':'sLit',difference:'diff',exclusion:'smud',hue:'hue ',saturation:'sat ',color:'colr',luminosity:'lum '};
- const recs=[],datas=[];
- for(const l of ls){const w=l.c.width,h=l.c.height;let src=l.c;
+ /* PackBits per baris -> {cnt: panjang tiap baris (u16), dat: data} */
+ const rle=(pl,w,h)=>{const mx=w+((w+127)>>7)+2,buf=new Uint8Array(h*mx),cnt=new Uint8Array(h*2),dv=new DataView(cnt.buffer);let q=0;
+  for(let y=0;y<h;y++){const o=y*w,q0=q;let i=0;
+   while(i<w){let r=1;while(i+r<w&&r<128&&pl[o+i+r]==pl[o+i])r++;
+    if(r>=2){buf[q++]=257-r;buf[q++]=pl[o+i];i+=r}
+    else{const s0=i;let n=1;i++;while(i<w&&n<128&&!(i+1<w&&pl[o+i]==pl[o+i+1])){n++;i++}buf[q++]=n-1;for(let k=0;k<n;k++)buf[q++]=pl[o+s0+k]}}
+   dv.setUint16(y*2,q-q0)}
+  return{cnt,dat:buf.subarray(0,q)}};
+ const pascalOf=nm=>{const asc=nm.replace(/[^\x20-\x7e]/g,'?').slice(0,255),pl=1+asc.length;return cat([Uint8Array.of(asc.length),str(asc),new Uint8Array((4-pl%4)%4)])};
+ const luniOf=nm=>{const un=new Uint8Array(4+nm.length*2),dv=new DataView(un.buffer);dv.setUint32(0,nm.length);for(let i=0;i<nm.length;i++)dv.setUint16(4+i*2,nm.charCodeAt(i));
+  const unp=cat([un,new Uint8Array((4-un.length%4)%4)]);return cat([str('8BIM'),str('luni'),b32(unp.length),unp])};
+ const lsctOf=(type,key)=>cat([str('8BIM'),str('lsct'),b32(12),b32(type),str('8BIM'),str(key)]);
+ const recs=[],datas=[];let count=0;
+ const opOf=l=>Math.max(0,Math.min(255,Math.round((l.o==null?100:l.o)*2.55)));
+ const visF=l=>(l.v===0||l.v===false)?2:0;
+ const addSection=(name,type,g,divider)=>{ /* catatan: record "folder" tanpa piksel */
+  const nm=String(name||'Group').slice(0,200),extra=cat([b32(0),b32(0),pascalOf(nm),luniOf(nm),lsctOf(type,divider?'norm':(g.m&&g.m!='source-over'&&BM[g.m]?BM[g.m]:'pass'))]);
+  recs.push(cat([b32(0),b32(0),b32(0),b32(0),b16(4),b16(0),b32(2),b16(1),b32(2),b16(2),b32(2),b16(65535),b32(2),
+   str('8BIM'),str(divider?'norm':(g.m&&g.m!='source-over'&&BM[g.m]?BM[g.m]:'pass')),Uint8Array.of(divider?255:opOf(g),0,divider?0:visF(g),0),b32(extra.length),extra]));
+  datas.push(cat([b16(0),b16(0),b16(0),b16(0)]));count++};
+ const addLayer=async l=>{const w=l.c.width,h=l.c.height;let src=l.c;
   if(l.mask&&l.mask.width&&l.mask.height){src=mk(w,h);const g=src.getContext('2d');g.drawImage(l.c,0,0);g.globalCompositeOperation='destination-in';g.drawImage(l.mask,-l.x,-l.y)}
   const id=src.getContext('2d').getImageData(0,0,w,h).data,n=w*h,ch=[0,1,2,3].map(()=>new Uint8Array(n));
   for(let i=0,j=0;i<n;i++,j+=4){ch[0][i]=id[j];ch[1][i]=id[j+1];ch[2][i]=id[j+2];ch[3][i]=id[j+3]}
-  const nm=String(l.name||'Layer').slice(0,200),asc=nm.replace(/[^\x20-\x7e]/g,'?'),pl=1+asc.length,pp=(4-pl%4)%4,pascal=cat([Uint8Array.of(asc.length),str(asc),new Uint8Array(pp)]);
-  const un=new Uint8Array(4+nm.length*2);new DataView(un.buffer).setUint32(0,nm.length);for(let i=0;i<nm.length;i++)new DataView(un.buffer).setUint16(4+i*2,nm.charCodeAt(i));
-  const unp=cat([un,new Uint8Array((4-un.length%4)%4)]),luni=cat([str('8BIM'),str('luni'),b32(unp.length),unp]);
-  const extra=cat([b32(0),b32(0),pascal,luni]);
-  recs.push(cat([b32(l.y),b32(l.x),b32(l.y+h),b32(l.x+w),b16(4),b16(0),b32(2+n),b16(1),b32(2+n),b16(2),b32(2+n),b16(65535),b32(2+n),
-   str('8BIM'),str(BM[l.m]||'norm'),Uint8Array.of(Math.max(0,Math.min(255,Math.round((l.o==null?100:l.o)*2.55))),0,l.v===0||l.v===false?2:0,0),b32(extra.length),extra]));
-  datas.push(cat([b16(0),ch[0],b16(0),ch[1],b16(0),ch[2],b16(0),ch[3]]))}
- let li=cat([b16(ls.length),...recs,...datas]);if(li.length%2)li=cat([li,new Uint8Array(1)]);
+  const enc=ch.map(c=>rle(c,w,h)),lens=enc.map(e=>2+e.cnt.length+e.dat.length);
+  const nm=String(l.name||'Layer').slice(0,200),extra=cat([b32(0),b32(0),pascalOf(nm),luniOf(nm)]);
+  recs.push(cat([b32(l.y),b32(l.x),b32(l.y+h),b32(l.x+w),b16(4),b16(0),b32(lens[0]),b16(1),b32(lens[1]),b16(2),b32(lens[2]),b16(65535),b32(lens[3]),
+   str('8BIM'),str(BM[l.m]||'norm'),Uint8Array.of(opOf(l),0,visF(l),0),b32(extra.length),extra]));
+  datas.push(cat(enc.flatMap(e=>[b16(1),e.cnt,e.dat])));count++;await tick()};
+ /* susun pohon: folder = [pembatas] + isi + [header folder], urutan bawah -> atas seperti di Photoshop */
+ const isLayer=l=>!l.isGroup&&l.c&&l.c.width>0&&l.c.height>0,seen=new Set();
+ const hasGrp=x=>x.inGroup&&L.some(g=>g.isGroup&&g.id===x.inGroup);
+ const walk=async list=>{for(const x of list){if(seen.has(x))continue;seen.add(x);
+   if(x.isGroup){addSection('</Layer group>',3,x,true);await walk(L.filter(y=>y.inGroup===x.id));addSection(x.name,x.open?1:2,x,false)}
+   else if(isLayer(x))await addLayer(x)}};
+ await walk(L.filter(x=>!hasGrp(x)));
+ let li=cat([b16(count),...recs,...datas]);if(li.length%2)li=cat([li,new Uint8Array(1)]);
  const lmi=cat([b32(li.length),li,b32(0)]);
- const fd=flat.getContext('2d').getImageData(0,0,flat.width,flat.height).data,m=flat.width*flat.height,pl=new Uint8Array(m*3);
- for(let i=0,j=0;i<m;i++,j+=4){pl[i]=fd[j];pl[m+i]=fd[j+1];pl[2*m+i]=fd[j+2]}
+ /* image resources: resolusi 72 dpi (ID 0x03ED) */
+ const res=cat([str('8BIM'),b16(0x03ED),Uint8Array.of(0,0),b32(16),b32(0x00480000),b16(1),b16(1),b32(0x00480000),b16(1),b16(1)]);
+ const fd=flat.getContext('2d').getImageData(0,0,flat.width,flat.height).data,m=flat.width*flat.height,pls=[0,1,2].map(()=>new Uint8Array(m));
+ for(let i=0,j=0;i<m;i++,j+=4){pls[0][i]=fd[j];pls[1][i]=fd[j+1];pls[2][i]=fd[j+2]}
+ const me=pls.map(pl=>rle(pl,flat.width,flat.height));
  const head=cat([str('8BPS'),b16(1),new Uint8Array(6),b16(3),b32(flat.height),b32(flat.width),b16(8),b16(3)]);
- return new Blob([head,b32(0),b32(0),b32(lmi.length),lmi,b16(0),pl],{type:'image/vnd.adobe.photoshop'})}
+ return new Blob([head,b32(0),b32(res.length),res,b32(lmi.length),lmi,b16(1),...me.map(e=>e.cnt),...me.map(e=>e.dat)],{type:'image/vnd.adobe.photoshop'})}
 function flatCanvas(fmt,scale){render();const c=mk(Math.max(1,Math.round(D.w*scale)),Math.max(1,Math.round(D.h*scale))),g=c.getContext('2d');if(fmt!='PNG'){g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height)}g.imageSmoothingQuality='high';g.drawImage(cv,0,0,c.width,c.height);return c}
 function fsDlg(title,body,okText,onOk,onCancel){let done=0;const o=document.createElement('div');o.className='fdlg';
  o.innerHTML=`<div class="fbox"><h3>${title}</h3><div>${body}</div><div class="fab"><button class="fok">${okText}</button><button class="fno">Batal</button></div></div>`;
@@ -3469,7 +3545,7 @@ FSPlugin.register({id:'jas-otomatis',name:'Jas Otomatis',version:'1.0',
    lalu menampilkan pemberitahuan jika versinya lebih baru dari APP_VERSION.
    =================================================================== */
 (function(){
-const APP_VERSION='1.4.0';          /* NAIKKAN angka ini setiap kali Anda merilis index.html baru */
+const APP_VERSION='1.5.0';          /* NAIKKAN angka ini setiap kali Anda merilis index.html baru */
 try{LS.set('fs_appver',APP_VERSION)}catch(e){}   /* dibaca splash.html untuk menampilkan lencana "Aplikasi diperbarui" */
 const UPDATE_URL_DEFAULT='https://raw.githubusercontent.com/JustBadboy/fotoshop/refs/heads/main/version.json';   /* GANTI USER/REPO dengan akun & repo GitHub Anda. Satu-satunya yang perlu diisi; pengguna tidak perlu memasukkan apa pun. */
 const vc=(a,b)=>{const x=String(a).split('.').map(n=>parseInt(n)||0),y=String(b).split('.').map(n=>parseInt(n)||0);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0?1:-1}return 0};
