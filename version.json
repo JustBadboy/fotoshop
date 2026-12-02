@@ -1,9 +1,9 @@
 {
-  "version": "1.4.0",
+  "version": "1.5.0",
   "htmlUrl": "index.html",
-  "sha256": "2a40c6fdd4ef5f0e19f510e69b3427c4ba5ade138a5b426ef078b387ab728311",
+  "sha256": "7d6872170a7799bd99a23255122f9adcb465a624127d69ec994e248aed5dca71",
   "notes": [
-    "Plugin baru: Jas Otomatis (menu Plugin) – ganti pakaian subjek dengan jas pria/wanita: deteksi subjek otomatis, 3 titik leher & bahu yang bisa digeser, gaya dasi/kerah, warna jas, hasil berupa layer baru"
+    "Tulis catatan perubahan di sini"
   ],
   "splash": {
     "version": "4",
