@@ -1,9 +1,14 @@
 {
-  "version": "1.5.0",
+  "version": "1.5.1",
   "htmlUrl": "index.html",
-  "sha256": "7d6872170a7799bd99a23255122f9adcb465a624127d69ec994e248aed5dca71",
+  "sha256": "191d11547f1b322d1880a31b8f4894fd9acc0b6cd97f1a9a3fbcd85fdb393b3c",
   "notes": [
-    "Tulis catatan perubahan di sini"
+    "Seret objek/layer ke tab dokumen lain untuk menyalinnya",
+    "Kotak penanda pada objek terpilih (Move Tool)",
+    "Geser objek dengan tombol panah (Shift = 10 px)",
+    "Drag layer di panel: atas/bawah/ke dalam folder",
+    "Simpan PSD standar Photoshop (grup, kompresi RLE)",
+    "Mode hemat untuk PC low-mid"
   ],
   "splash": {
     "version": "4",
