@@ -187,6 +187,7 @@ body.qm #opts{box-shadow:inset 0 -3px 0 #e33}
 #ft img{height:24px;width:auto;flex:none;pointer-events:none;-webkit-user-drag:none}
 #ft span{overflow:hidden;text-overflow:ellipsis}
 .lowend *{transition:none!important;animation:none!important;backdrop-filter:none!important;text-shadow:none!important}
+.tab.dt{outline:2px solid var(--a,#4c8dff);outline-offset:-2px;background:color-mix(in srgb,var(--a,#4c8dff) 22%,transparent)}
 </style></head><body>
 
 <header><img id="logo" alt="Fotoshop" title="Fotoshop"><div id="mb"></div><div id="hid">
@@ -408,7 +409,7 @@ if(PERF.lowEnd)document.documentElement.classList.add('lowend');
 var HSEL=null,HLBL=null,HMENU='';
 /* riwayat undo dibatasi juga oleh memori (bukan hanya jumlah) supaya PC RAM kecil tetap lancar */
 const HB=()=>PERF.lowEnd?400e6:1400e6,HN=()=>PERF.lowEnd?20:30;
-function push(label){const s=snap();s.n=label||hLabel();s.bytes=s.L.reduce((a,l)=>a+l.c.width*l.c.height*4,0)+(s.sel?D.w*D.h*4:0);H.push(s);
+function push(label){_bbS++;const s=snap();s.n=label||hLabel();s.bytes=s.L.reduce((a,l)=>a+l.c.width*l.c.height*4,0)+(s.sel?D.w*D.h*4:0);H.push(s);
  let tot=H.reduce((a,x)=>a+(x.bytes||0),0);while(H.length>2&&(H.length>HN()||tot>HB())){tot-=H.shift().bytes||0}
  R=[];HSEL=SEL;ui()}
 function restore(s){D.w=s.w;D.h=s.h;L=s.L.map(l=>({...l,f:{...l.f},c:cl(l.c)}));A=L[s.a]||L[0];SEL=s.sel?{m:cl(s.sel.m)}:null;HSEL=SEL;sync();try{ovr()}catch(e){}}
@@ -768,6 +769,51 @@ function layerBar(){if(document.getElementById('lbar'))return;const FD='<path d=
  document.getElementById('ly').after(bar)}
 const GRP_ICON=`<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="color-mix(in srgb,currentColor 28%,transparent)"/></svg>`;
 let lyDrag=null;
+
+/* ===== Penanda objek terpilih (Move tool): kotak biru di sekeliling piksel layer yang akan digeser ===== */
+const _bbC=new WeakMap();let _bbS=0;
+function layerBox(l){
+ if(l.isGroup){let r=null;L.forEach(k=>{if(k.inGroup===l.id){const b=layerBox(k);if(b)r=r?{x:Math.min(r.x,b.x),y:Math.min(r.y,b.y),x2:Math.max(r.x2,b.x+b.w),y2:Math.max(r.y2,b.y+b.h)}:{x:b.x,y:b.y,x2:b.x+b.w,y2:b.y+b.h}}});return r&&{x:r.x,y:r.y,w:r.x2-r.x,h:r.y2-r.y}}
+ let e=_bbC.get(l.c);if(!e||e.s!==_bbS){e={s:_bbS,bb:bboxOf(l.c)};_bbC.set(l.c,e)}
+ return e.bb?{x:l.x+e.bb.x,y:l.y+e.bb.y,w:e.bb.w,h:e.bb.h}:null}
+function moveBoxes(){
+ if(!A||!L.includes(A)||document.body.classList.contains('home'))return;
+ const set=new Set([A,...SELL]);L.forEach(l=>{if(l.isGroup&&set.has(l))L.forEach(k=>{if(k.inGroup===l.id)set.add(k)})});
+ const z=1/V.s;ox.save();ox.lineWidth=1.5*z;
+ set.forEach(l=>{if(l.isGroup||!L.includes(l)||!l.v)return;const b=layerBox(l);if(!b)return;
+  ox.setLineDash([]);ox.strokeStyle='#4c8dff';ox.shadowColor='rgba(0,0,0,.55)';ox.shadowBlur=2*z;ox.strokeRect(b.x,b.y,b.w,b.h);
+  ox.shadowBlur=0;ox.fillStyle='#fff';const r=3*z;[[b.x,b.y],[b.x+b.w,b.y],[b.x,b.y+b.h],[b.x+b.w,b.y+b.h]].forEach(([x,y])=>{ox.fillRect(x-r,y-r,2*r,2*r);ox.strokeRect(x-r,y-r,2*r,2*r)})});
+ ox.restore()}
+
+/* ===== Seret objek/layer dari satu dokumen ke dokumen lain (jatuhkan di tab dokumen) ===== */
+function collectSend(src){
+ const kids=h=>{const r=[],w=x=>L.forEach(y=>{if(y.inGroup===x.id&&!r.includes(y)){r.push(y);if(y.isGroup)w(y)}});w(h);return r};
+ let ls;if(src.isGroup)ls=[src,...kids(src)];else if(SELL.size>1&&SELL.has(src))ls=[...SELL].filter(x=>!x.isGroup&&L.includes(x));else ls=[src];
+ return L.filter(x=>ls.includes(x)).concat(ls.filter(x=>!L.includes(x)))}
+function sendToDoc(list,target){
+ if(!list||!list.length||!target||target===cur||!docs.includes(target))return;
+ const sw=D.w,sh=D.h,from=cur&&cur.name,map=new Map();
+ list.forEach(l=>{if(l.isGroup)map.set(l.id,++uid)});
+ const cs=list.map(l=>{const n=cloneLayer(l,l.name);if(l.isGroup)n.id=map.get(l.id);if(l.inGroup&&map.has(l.inGroup))n.inGroup=map.get(l.inGroup);else delete n.inGroup;n.lock=0;return n});
+ showDoc(target);
+ const dx=Math.round((D.w-sw)/2),dy=Math.round((D.h-sh)/2);
+ cs.forEach(n=>{if(!n.isGroup){n.x+=dx;n.y+=dy}});
+ L.push(...cs);SELL.clear();A=[...cs].reverse().find(n=>!n.isGroup)||cs[cs.length-1];
+ setT('move');push('Seret dari dokumen lain');sync();
+ toast('Objek disalin ke '+tl(target)+(from?' (dari '+from+')':''))}
+const tabAt=e=>{const el=document.elementFromPoint(e.clientX,e.clientY),t=el&&el.closest&&el.closest('#tabs .tab');return t&&t._doc?t:null};
+const markTab=t=>{document.querySelectorAll('#tabs .tab.dt').forEach(x=>{if(x!==t)x.classList.remove('dt')});if(t&&t._doc!==cur)t.classList.add('dt')};
+let _selAtDown=false;
+addEventListener('pointerdown',e=>{_selAtDown=!!SEL},true);
+addEventListener('pointermove',e=>{if(drag&&T=='move'&&!drag.pan)markTab(tabAt(e))},true);
+addEventListener('pointerup',e=>{
+ if(!(drag&&T=='move'&&!drag.pan)){markTab(null);return}
+ const t=tabAt(e);markTab(null);if(!t||t._doc===cur)return;
+ e.stopPropagation();e.preventDefault();
+ let list;
+ if(_selAtDown){const tmp=cloneLayer(A,A.name);drag=null;restore(H[H.length-1]);list=[tmp]}   /* isi seleksi yang sempat diangkat: batalkan di dokumen asal */
+ else{A.x=drag.l.x;A.y=drag.l.y;(drag.ls||[]).forEach(([l,x,y])=>{l.x=x;l.y=y});const a=A;drag=null;render();ovr();list=collectSend(a)}
+ BMS=null;sendToDoc(list,t._doc)},true);
 /* ===== Drag & drop layer: tarik ke atas / bawah / ke dalam folder layer lain ===== */
 function lyZone(e,d,l){const r=d.getBoundingClientRect(),y=(e.clientY-r.top)/Math.max(1,r.height);
  if(l.isGroup&&!(lyDrag&&lyDrag.isGroup))return y<.25?'above':y>.75?'below':'into';
@@ -842,6 +888,7 @@ function ui(){
  layerBar();
  const ub=document.getElementById('lUngrp');if(ub)ub.disabled=!grpOfActive();
  if(typeof dockUpdate=='function')dockUpdate();
+ try{if(T=='move')ovr()}catch(_){}
  if(!A)return;ADJ.forEach(([k])=>$('#a_'+k).value=A.f[k]);$('#lo').value=A.o;$('#lm').value=A.m}
 function build(){
  buildTools();
@@ -852,7 +899,7 @@ function build(){
 const rs=(c,w,h)=>{const n=mk(Math.max(1,w|0),Math.max(1,h|0)),g=n.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(c,0,0,n.width,n.height);return n};
 const md=e=>{const m=$('#smode').value;if((T=='qsel'||T=='osel')&&(e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey)return m=='sub'?'add':'sub';if(T!='qsel'&&T!='osel'&&e.shiftKey&&e.altKey)return'int';return e.shiftKey?'add':e.altKey?'sub':m};
 const selPath=(g,a,b,mod)=>{let w=b.x-a.x,h=b.y-a.y,x0=a.x,y0=a.y;if(mod&&mod.sh){const q=Math.max(Math.abs(w),Math.abs(h));w=(w<0?-q:q);h=(h<0?-q:q)}if(mod&&mod.al){x0=a.x-w;y0=a.y-h;w*=2;h*=2}T=='esel'?g.ellipse(x0+w/2,y0+h/2,Math.abs(w/2),Math.abs(h/2),0,0,7):g.rect(x0,y0,w,h)};
-function ovr(){ox.clearRect(0,0,D.w,D.h);ovrX();if(SEL&&!QM){const t=Math.max(1,Math.round(1.2/V.s));if(!SEL.e||SEL.t!=t){SEL.e=edge(SEL.m,t);SEL.t=t}ants()}
+function ovr(){ox.clearRect(0,0,D.w,D.h);ovrX();if(T=='move')try{moveBoxes()}catch(_){}if(SEL&&!QM){const t=Math.max(1,Math.round(1.2/V.s));if(!SEL.e||SEL.t!=t){SEL.e=edge(SEL.m,t);SEL.t=t}ants()}
  if(T=='xf'&&A&&!A.isGroup){const S=xfSess(),cx=A.x+A.c.width/2,cy=A.y+A.c.height/2,w=S.w,h=S.h,r=8/V.s;ox.save();ox.translate(cx,cy);ox.rotate(S.a);ox.lineWidth=1.5/V.s;ox.strokeStyle='#4c8dff';ox.fillStyle='#fff';ox.strokeRect(-w/2,-h/2,w,h);[[-1,-1],[1,-1],[1,1],[-1,1]].forEach(([a,b])=>{const x=a*w/2,y=b*h/2;ox.fillRect(x-r/2,y-r/2,r,r);ox.strokeRect(x-r/2,y-r/2,r,r)});ox.restore()}}
 function featherM(m,f){f=+f||0;if(f<=0.4)return m;const w=m.width,h=m.height,a=mAlpha(m),o=gaussF(Float32Array.from(a),w,h,f/2,1),c=mk(w,h),g=c.getContext('2d'),im=g.createImageData(w,h),d=im.data;for(let i=0;i<a.length;i++){const v=Math.max(0,Math.min(255,o[i]));if(v>0){d[i*4]=76;d[i*4+1]=141;d[i*4+2]=255;d[i*4+3]=v}}g.putImageData(im,0,0);return c}
 function comb(m,mode){if(!SEL||mode=='new'){SEL={m}}else{const g=SEL.m.getContext('2d');g.globalCompositeOperation=mode=='add'?'source-over':mode=='int'?'destination-in':'destination-out';g.drawImage(m,0,0);g.globalCompositeOperation='source-over';SEL.e=null}ovr()}
@@ -1126,7 +1173,11 @@ function closeAsk(d){if(document.querySelector('.fdlg.fcl'))return;
   catch(e){toast('Gagal menyimpan: '+(e.message||e));bs.forEach(x=>x.disabled=false);b.textContent='Simpan '+(fm=='JPEG'?'JPG':fm)}});
  addEventListener('keydown',kd,true);document.body.append(o)}
 function closeDoc(i){saveDoc();const d=docs[i];if(d.H.length>1&&!d.ok&&d.H[d.H.length-1]!==d.savedSnap){closeAsk(d);return}if(d.type!='Dokumen'||d.H.length>1)addRecent(d);docs.splice(i,1);if(!docs.length){cur=null;H=[];L=[];A=null;SEL=null;goHome();return}if(d===cur){cur=null;showDoc(docs[Math.min(i,docs.length-1)])}else renderTabs()}
-function renderTabs(){const t=$('#tabs');t.innerHTML='';const hb=document.createElement('div');hb.className='tab';hb.textContent='⌂';hb.title='Home';hb.onclick=goHome;t.append(hb);docs.forEach((d,i)=>{const e=document.createElement('div');e.className='tab'+(d===cur?' on':'');const s=document.createElement('span');s.textContent=tl(d);const x=document.createElement('b');x.textContent='×';x.onclick=ev=>{ev.stopPropagation();closeDoc(i)};e.append(s,x);e.onclick=()=>{if(d!==cur)showDoc(d)};t.append(e)})}
+function renderTabs(){const t=$('#tabs');t.innerHTML='';const hb=document.createElement('div');hb.className='tab';hb.textContent='⌂';hb.title='Home';hb.onclick=goHome;t.append(hb);docs.forEach((d,i)=>{const e=document.createElement('div');e.className='tab'+(d===cur?' on':'');const s=document.createElement('span');s.textContent=tl(d);const x=document.createElement('b');x.textContent='×';x.onclick=ev=>{ev.stopPropagation();closeDoc(i)};e.append(s,x);e.onclick=()=>{if(d!==cur)showDoc(d)};e._doc=d;
+ e.ondragover=ev=>{if(lyDrag&&d!==cur){ev.preventDefault();ev.dataTransfer.dropEffect='copy';e.classList.add('dt')}};
+ e.ondragleave=()=>e.classList.remove('dt');
+ e.ondrop=ev=>{ev.preventDefault();e.classList.remove('dt');const mv=lyDrag;lyDrag=null;if(mv&&d!==cur)sendToDoc(collectSend(mv),d)};
+ t.append(e)})}
 const PS={Foto:[['Foto 4 x 6 in',4,6,'in',300],['Foto 5 x 7 in',5,7,'in',300],['Foto 8 x 10 in',8,10,'in',300],['Pasfoto 3 x 4 cm',3,4,'cm',300],['Pasfoto 4 x 6 cm',4,6,'cm',300],['Persegi 12 x 12 in',12,12,'in',150]],
 Cetak:[['A4',210,297,'mm',300],['A5',148,210,'mm',300],['A3',297,420,'mm',300],['Letter',8.5,11,'in',300],['Kartu nama',90,55,'mm',300],['Poster 24 x 36 in',24,36,'in',150]],
 'Seni & Ilustrasi':[['Persegi',2000,2000,'px',72],['Lanskap',3000,2000,'px',72],['Potret',2000,3000,'px',72],['Sampul buku',1600,2560,'px',72]],
@@ -1282,7 +1333,7 @@ const SELX=SEP+['#sAll|Semua','#sNone|Batal pilih','#sInv|Balik','#sDel|Hapus is
 const AL=(v,p)=>`<button class="ib" data-fn="al" data-v="${v}" title="Rata ${v}">${oic(p)}</button>`;
 const FONTS=[...fam.options].map(o=>o.value);
 const BARS={
- move:()=>`<label class="ob" title="Klik di kanvas langsung memilih layer teratas yang tidak terkunci dan pikselnya tidak transparan" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" id="autoSelChk" ${AUTOSEL?'checked':''}> Auto-Select</label>`+hint('Seret untuk memindahkan layer atau isi seleksi · Shift = lurus (45°) · Tombol panah = geser 1 px (Shift+panah = 10 px)')+SEP+['#bFH|⇋ Balik H','#bFV|⇅ Balik V','#bRot|⟳ Putar 90°'].map(x=>{const[a,b]=x.split('|');return`<button class="ob" data-click="${a}">${b}</button>`}).join(''),
+ move:()=>`<label class="ob" title="Klik di kanvas langsung memilih layer teratas yang tidak terkunci dan pikselnya tidak transparan" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" id="autoSelChk" ${AUTOSEL?'checked':''}> Auto-Select</label>`+hint('Seret untuk memindahkan layer atau isi seleksi · Shift = lurus (45°) · Tombol panah = geser 1 px (Shift+panah = 10 px) · Seret ke tab dokumen lain = salin objek')+SEP+['#bFH|⇋ Balik H','#bFV|⇅ Balik V','#bRot|⟳ Putar 90°'].map(x=>{const[a,b]=x.split('|');return`<button class="ob" data-click="${a}">${b}</button>`}).join(''),
  xf:()=>`<label class="ol">Skala<input type="number" class="nb" data-bind="#sc" min="1" max="800">%</label><button class="ob" data-click="#xL">Skala layer</button><button class="ob" data-click="#xD">Skala gambar</button><button class="ob" data-click="#xF">Pas kanvas</button>`+SEP+BTN('xfok','✓ Terapkan (Enter)')+BTN('xfno','✕ Batal (Esc)')+SEP+hint('Tarik sudut = skala (Shift = bebas) · seret di luar kotak = putar (Shift = kelipatan 15°) · seret isi = pindah'),
  sel:()=>MI(RCT)+SEP+`<label class="ol" title="Feather (px): tepi seleksi dilembutkan">Feather<input type="number" class="nb" data-bind="#sfea" min="0" max="250">px</label>`+SELX+SEP+hint('Shift = tambah · Alt = kurangi · Shift+Alt = irisan · saat menyeret: Shift = persegi, Alt = dari tengah · seret di dalam seleksi = geser seleksi'),
  esel:()=>MI(RCT)+SEP+`<label class="ol" title="Feather (px): tepi seleksi dilembutkan">Feather<input type="number" class="nb" data-bind="#sfea" min="0" max="250">px</label>`+SELX+SEP+hint('Shift = tambah · Alt = kurangi · Shift+Alt = irisan · saat menyeret: Shift = lingkaran, Alt = dari tengah · seret di dalam seleksi = geser seleksi'),
@@ -3545,7 +3596,7 @@ FSPlugin.register({id:'jas-otomatis',name:'Jas Otomatis',version:'1.0',
    lalu menampilkan pemberitahuan jika versinya lebih baru dari APP_VERSION.
    =================================================================== */
 (function(){
-const APP_VERSION='1.5.0';          /* NAIKKAN angka ini setiap kali Anda merilis index.html baru */
+const APP_VERSION='1.5.1';          /* NAIKKAN angka ini setiap kali Anda merilis index.html baru */
 try{LS.set('fs_appver',APP_VERSION)}catch(e){}   /* dibaca splash.html untuk menampilkan lencana "Aplikasi diperbarui" */
 const UPDATE_URL_DEFAULT='https://raw.githubusercontent.com/JustBadboy/fotoshop/refs/heads/main/version.json';   /* GANTI USER/REPO dengan akun & repo GitHub Anda. Satu-satunya yang perlu diisi; pengguna tidak perlu memasukkan apa pun. */
 const vc=(a,b)=>{const x=String(a).split('.').map(n=>parseInt(n)||0),y=String(b).split('.').map(n=>parseInt(n)||0);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0?1:-1}return 0};
