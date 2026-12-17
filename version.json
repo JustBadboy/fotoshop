@@ -1,18 +1,13 @@
 {
-  "version": "1.5.1",
+  "version": "1.6.1",
   "htmlUrl": "index.html",
-  "sha256": "191d11547f1b322d1880a31b8f4894fd9acc0b6cd97f1a9a3fbcd85fdb393b3c",
+  "sha256": "9fdc628bc354b5540921b027a838bd4745c18ea055379efe9af575e25c11eb5e",
   "notes": [
-    "Seret objek/layer ke tab dokumen lain untuk menyalinnya",
-    "Kotak penanda pada objek terpilih (Move Tool)",
-    "Geser objek dengan tombol panah (Shift = 10 px)",
-    "Drag layer di panel: atas/bawah/ke dalam folder",
-    "Simpan PSD standar Photoshop (grup, kompresi RLE)",
-    "Mode hemat untuk PC low-mid"
+    "Versi ringan: render kuas lebih halus, RAM undo lebih hemat, timer latar dikurangi"
   ],
   "splash": {
     "version": "4",
     "htmlUrl": "splash.html",
-    "htmlSha256": "cafd4a3be85afe3d5a3c006d7cdccc8f22eb4b0dbf6fd60585582b7dcc5352b6"
+    "htmlSha256": "96c41ba02c525c753b5ef01c61920b1fb912ca3271afa674807bb18bdb3e7c7b"
   }
 }
