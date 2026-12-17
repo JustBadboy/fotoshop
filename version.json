@@ -1,13 +1,13 @@
 {
-  "version": "1.3.1",
+  "version": "1.5.2",
   "htmlUrl": "index.html",
-  "sha256": "9fdc628bc354b5540921b027a838bd4745c18ea055379efe9af575e25c11eb5e",
+  "sha256": "7fa4f986b25d1a56155e75cce05d3c36b54e50a620cebeb88840fb54456ba235",
   "notes": [
-    "Versi ringan: render kuas lebih halus, RAM undo lebih hemat, timer latar dikurangi"
+    "Versi ringan: kuas lebih halus, undo hemat RAM, timer latar dikurangi"
   ],
   "splash": {
     "version": "4",
     "htmlUrl": "splash.html",
-    "htmlSha256": "96c41ba02c525c753b5ef01c61920b1fb912ca3271afa674807bb18bdb3e7c7b"
+    "htmlSha256": "cafd4a3be85afe3d5a3c006d7cdccc8f22eb4b0dbf6fd60585582b7dcc5352b6"
   }
 }
