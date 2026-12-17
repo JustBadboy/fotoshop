@@ -2,6 +2,12 @@
 const { app, BrowserWindow, ipcMain, shell, dialog, screen } = require('electron');
 const path = require('path'), fs = require('fs'), https = require('https'), crypto = require('crypto');
 
+/* ===== LITE: pengaturan hemat RAM/CPU untuk PC spesifikasi rendah (harus sebelum app ready) ===== */
+app.commandLine.appendSwitch('enable-low-end-device-mode');   // Chromium mode perangkat lemah: cache & proses lebih hemat
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,SpareRendererForSitePerProcess');
+app.commandLine.appendSwitch('disk-cache-size', String(50 * 1024 * 1024));
+app.commandLine.appendSwitch('js-flags', '--max-old-space-size=1536');
+
 const BUNDLED = path.join(__dirname, 'index.html');               // index.html yang ikut di dalam exe
 const UPDATED = () => path.join(app.getPath('userData'), 'updates', 'index.html'); // hasil unduhan pembaruan
 const MAX_BYTES = 40 * 1024 * 1024;
@@ -11,7 +17,7 @@ const UPD_DIR = () => path.join(app.getPath('userData'), 'updates');
 const SPLASH_HOT = () => path.join(UPD_DIR(), 'splash.html'), SPLASH_IMG_HOT = () => path.join(UPD_DIR(), 'splash.jpg'), SPLASH_META = () => path.join(UPD_DIR(), 'splash.json');
 const readSplashVer = f => { try { const m = fs.readFileSync(f, 'utf8').match(/SPLASH_VERSION[=:]\s*([\d.]+)/); return m ? m[1] : '0' } catch (e) { return '0' } };
 const readMeta = () => { try { return JSON.parse(fs.readFileSync(SPLASH_META(), 'utf8')) } catch (e) { return {} } };
-const SPLASH_MIN_MS = 5000;                                // lama minimal splash tampil (ms) sebelum jendela utama muncul
+const SPLASH_MIN_MS = 1500;                                // lama minimal splash tampil (ms) sebelum jendela utama muncul
 
 const cmp = (a, b) => { const x = String(a).split('.').map(n => parseInt(n) || 0), y = String(b).split('.').map(n => parseInt(n) || 0);
   for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0 ? 1 : -1 } return 0 };
@@ -69,7 +75,7 @@ function createWindow() {
   splash = createSplash();
   win = new BrowserWindow({
     width: 1400, height: 900, backgroundColor: '#1e1e1e', show: false, icon: path.join(__dirname, 'build', 'icon.png'),
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, backgroundThrottling: true }
   });
   win.setMenuBarVisibility(false);
   win.loadFile(pickIndex());
