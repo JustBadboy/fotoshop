@@ -14,7 +14,7 @@ button:hover{border-color:var(--a)}button.on{background:var(--a);color:#fff;bord
 #tools{background:var(--p);border-right:1px solid var(--b);padding:4px;display:flex;flex-direction:column;gap:3px;overflow:auto}
 #tools{align-items:center}#tools .tb{width:42px;height:38px;padding:0;display:flex;align-items:center;justify-content:center;position:relative;border-radius:6px}#tools .tb.grp::after{content:"";position:absolute;right:3px;bottom:3px;border:3px solid transparent;border-right-color:currentColor;border-bottom-color:currentColor;opacity:.7}.fly{position:fixed;z-index:50;background:var(--p);border:1px solid var(--b);border-radius:8px;padding:4px;display:flex;flex-direction:column;gap:2px;box-shadow:0 6px 24px #0007}.fly button{display:flex;align-items:center;gap:10px;text-align:left;border:0;min-width:180px}.fly button span{flex:1}.fly button i{color:var(--m);font-style:normal}
 #st{position:relative;overflow:hidden;touch-action:none;cursor:crosshair;background:var(--bg)}
-#wrap{position:absolute;left:0;top:0;transform-origin:0 0;box-shadow:0 0 0 1px var(--b),0 6px 30px #0006;background:conic-gradient(#bbb 25%,#fff 0 50%,#bbb 0 75%,#fff 0) 0 0/20px 20px}
+#wrap{position:absolute;left:0;top:0;transform-origin:0 0;box-shadow:0 0 0 1px var(--b);background:conic-gradient(#bbb 25%,#fff 0 50%,#bbb 0 75%,#fff 0) 0 0/20px 20px}
 #wrap canvas{position:absolute;left:0;top:0}#ov{pointer-events:none}
 #side{background:var(--p);border-left:1px solid var(--b);overflow:auto;padding:8px}
 h4{margin:10px 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--m)}
@@ -186,8 +186,6 @@ body.qm #opts{box-shadow:inset 0 -3px 0 #e33}
 #ft{grid-column:1/-1;grid-row:-2/-1;display:flex;align-items:center;justify-content:center;gap:10px;height:34px;padding:0 10px;background:var(--p);border-top:1px solid var(--b);color:var(--m);font-size:11px;letter-spacing:.2px;white-space:nowrap;overflow:hidden;user-select:none}
 #ft img{height:24px;width:auto;flex:none;pointer-events:none;-webkit-user-drag:none}
 #ft span{overflow:hidden;text-overflow:ellipsis}
-.lowend *{transition:none!important;animation:none!important;backdrop-filter:none!important;text-shadow:none!important}
-.tab.dt{outline:2px solid var(--a,#4c8dff);outline-offset:-2px;background:color-mix(in srgb,var(--a,#4c8dff) 22%,transparent)}
 </style></head><body>
 
 <header><img id="logo" alt="Fotoshop" title="Fotoshop"><div id="mb"></div><div id="hid">
@@ -401,17 +399,13 @@ function renderTo(g){g.clearRect(0,0,D.w,D.h);
  }
  g.globalAlpha=1;g.globalCompositeOperation='source-over';g.filter='none'}
 function render(){renderTo(cx)}
-let _mvq=0;function mvFrame(){if(_mvq)return;_mvq=requestAnimationFrame(()=>{_mvq=0;render();ovr()})}   /* gabungkan banyak event pointer jadi 1 render per frame */
+/* LITE: gabungkan banyak render dalam 1 frame (goresan kuas tidak lagi merender seluruh dokumen di setiap event mouse) */
+let _rs=0;function renderSoon(){if(_rs)return;_rs=requestAnimationFrame(()=>{_rs=0;render()})}
+/* LITE: batas langkah Undo. Tiap langkah menyalin SEMUA layer ke RAM; 12 cukup hemat untuk PC kecil (naikkan jika RAM besar) */
+const HMAX=12;
 const snap=()=>({sel:SEL&&SEL.m?{m:cl(SEL.m)}:null,w:D.w,h:D.h,a:L.indexOf(A),L:L.map(l=>({...l,f:{...l.f},c:cl(l.c)}))});
-const PERF=(()=>{let p=null;try{p=window.electronAPI&&window.electronAPI.perf}catch(e){}
- if(!p){const m=(navigator.deviceMemory||8)*1024,c=navigator.hardwareConcurrency||4;p={mem:m,cores:c,lowEnd:m<=6144||c<=4}}return p})();
-if(PERF.lowEnd)document.documentElement.classList.add('lowend');
 var HSEL=null,HLBL=null,HMENU='';
-/* riwayat undo dibatasi juga oleh memori (bukan hanya jumlah) supaya PC RAM kecil tetap lancar */
-const HB=()=>PERF.lowEnd?400e6:1400e6,HN=()=>PERF.lowEnd?20:30;
-function push(label){_bbS++;const s=snap();s.n=label||hLabel();s.bytes=s.L.reduce((a,l)=>a+l.c.width*l.c.height*4,0)+(s.sel?D.w*D.h*4:0);H.push(s);
- let tot=H.reduce((a,x)=>a+(x.bytes||0),0);while(H.length>2&&(H.length>HN()||tot>HB())){tot-=H.shift().bytes||0}
- R=[];HSEL=SEL;ui()}
+function push(label){const s=snap();s.n=label||hLabel();H.push(s);if(H.length>HMAX)H.shift();R=[];HSEL=SEL;ui()}
 function restore(s){D.w=s.w;D.h=s.h;L=s.L.map(l=>({...l,f:{...l.f},c:cl(l.c)}));A=L[s.a]||L[0];SEL=s.sel?{m:cl(s.sel.m)}:null;HSEL=SEL;sync();try{ovr()}catch(e){}}
 function undo(){if(H.length<2)return;R.push(H.pop());restore(H[H.length-1])}
 function redo(){if(!R.length)return;const s=R.pop();H.push(s);restore(s)}
@@ -769,84 +763,6 @@ function layerBar(){if(document.getElementById('lbar'))return;const FD='<path d=
  document.getElementById('ly').after(bar)}
 const GRP_ICON=`<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="color-mix(in srgb,currentColor 28%,transparent)"/></svg>`;
 let lyDrag=null;
-
-/* ===== Penanda objek terpilih (Move tool): kotak biru di sekeliling piksel layer yang akan digeser ===== */
-const _bbC=new WeakMap();let _bbS=0;
-function layerBox(l){
- if(l.isGroup){let r=null;L.forEach(k=>{if(k.inGroup===l.id){const b=layerBox(k);if(b)r=r?{x:Math.min(r.x,b.x),y:Math.min(r.y,b.y),x2:Math.max(r.x2,b.x+b.w),y2:Math.max(r.y2,b.y+b.h)}:{x:b.x,y:b.y,x2:b.x+b.w,y2:b.y+b.h}}});return r&&{x:r.x,y:r.y,w:r.x2-r.x,h:r.y2-r.y}}
- let e=_bbC.get(l.c);if(!e||e.s!==_bbS){e={s:_bbS,bb:bboxOf(l.c)};_bbC.set(l.c,e)}
- return e.bb?{x:l.x+e.bb.x,y:l.y+e.bb.y,w:e.bb.w,h:e.bb.h}:null}
-function moveBoxes(){
- if(!A||!L.includes(A)||document.body.classList.contains('home'))return;
- const set=new Set([A,...SELL]);L.forEach(l=>{if(l.isGroup&&set.has(l))L.forEach(k=>{if(k.inGroup===l.id)set.add(k)})});
- const z=1/V.s;ox.save();ox.lineWidth=1.5*z;
- set.forEach(l=>{if(l.isGroup||!L.includes(l)||!l.v)return;const b=layerBox(l);if(!b)return;
-  ox.setLineDash([]);ox.strokeStyle='#4c8dff';ox.shadowColor='rgba(0,0,0,.55)';ox.shadowBlur=2*z;ox.strokeRect(b.x,b.y,b.w,b.h);
-  ox.shadowBlur=0;ox.fillStyle='#fff';const r=3*z;[[b.x,b.y],[b.x+b.w,b.y],[b.x,b.y+b.h],[b.x+b.w,b.y+b.h]].forEach(([x,y])=>{ox.fillRect(x-r,y-r,2*r,2*r);ox.strokeRect(x-r,y-r,2*r,2*r)})});
- ox.restore()}
-
-/* ===== Seret objek/layer dari satu dokumen ke dokumen lain (jatuhkan di tab dokumen) ===== */
-function collectSend(src){
- const kids=h=>{const r=[],w=x=>L.forEach(y=>{if(y.inGroup===x.id&&!r.includes(y)){r.push(y);if(y.isGroup)w(y)}});w(h);return r};
- let ls;if(src.isGroup)ls=[src,...kids(src)];else if(SELL.size>1&&SELL.has(src))ls=[...SELL].filter(x=>!x.isGroup&&L.includes(x));else ls=[src];
- return L.filter(x=>ls.includes(x)).concat(ls.filter(x=>!L.includes(x)))}
-function sendToDoc(list,target){
- if(!list||!list.length||!target||target===cur||!docs.includes(target))return;
- const sw=D.w,sh=D.h,from=cur&&cur.name,map=new Map();
- list.forEach(l=>{if(l.isGroup)map.set(l.id,++uid)});
- const cs=list.map(l=>{const n=cloneLayer(l,l.name);if(l.isGroup)n.id=map.get(l.id);if(l.inGroup&&map.has(l.inGroup))n.inGroup=map.get(l.inGroup);else delete n.inGroup;n.lock=0;return n});
- showDoc(target);
- const dx=Math.round((D.w-sw)/2),dy=Math.round((D.h-sh)/2);
- cs.forEach(n=>{if(!n.isGroup){n.x+=dx;n.y+=dy}});
- L.push(...cs);SELL.clear();A=[...cs].reverse().find(n=>!n.isGroup)||cs[cs.length-1];
- setT('move');push('Seret dari dokumen lain');sync();
- toast('Objek disalin ke '+tl(target)+(from?' (dari '+from+')':''))}
-const tabAt=e=>{const el=document.elementFromPoint(e.clientX,e.clientY),t=el&&el.closest&&el.closest('#tabs .tab');return t&&t._doc?t:null};
-const markTab=t=>{document.querySelectorAll('#tabs .tab.dt').forEach(x=>{if(x!==t)x.classList.remove('dt')});if(t&&t._doc!==cur)t.classList.add('dt')};
-let _selAtDown=false;
-addEventListener('pointerdown',e=>{_selAtDown=!!SEL},true);
-addEventListener('pointermove',e=>{if(drag&&T=='move'&&!drag.pan)markTab(tabAt(e))},true);
-addEventListener('pointerup',e=>{
- if(!(drag&&T=='move'&&!drag.pan)){markTab(null);return}
- const t=tabAt(e);markTab(null);if(!t||t._doc===cur)return;
- e.stopPropagation();e.preventDefault();
- let list;
- if(_selAtDown){const tmp=cloneLayer(A,A.name);drag=null;restore(H[H.length-1]);list=[tmp]}   /* isi seleksi yang sempat diangkat: batalkan di dokumen asal */
- else{A.x=drag.l.x;A.y=drag.l.y;(drag.ls||[]).forEach(([l,x,y])=>{l.x=x;l.y=y});const a=A;drag=null;render();ovr();list=collectSend(a)}
- BMS=null;sendToDoc(list,t._doc)},true);
-/* ===== Drag & drop layer: tarik ke atas / bawah / ke dalam folder layer lain ===== */
-function lyZone(e,d,l){const r=d.getBoundingClientRect(),y=(e.clientY-r.top)/Math.max(1,r.height);
- if(l.isGroup&&!(lyDrag&&lyDrag.isGroup))return y<.25?'above':y>.75?'below':'into';
- return y<.5?'above':'below'}
-function lyMark(d,z,gh){const a='var(--a,#4c8dff)';d.style.outline=z=='into'?'2px solid '+a:'';d.style.outlineOffset='-2px';
- d.style.boxShadow=z=='above'?'inset 0 3px 0 '+a:z=='below'?'inset 0 -3px 0 '+a:(gh?'inset 3px 0 0 color-mix(in srgb,var(--t) 22%,transparent)':'')}
-function lyUnmark(d,gh){d.style.outline='';d.style.boxShadow=gh?'inset 3px 0 0 color-mix(in srgb,var(--t) 22%,transparent)':''}
-function lyAutoScroll(e){const r=ly.getBoundingClientRect();if(e.clientY<r.top+28)ly.scrollTop-=14;else if(e.clientY>r.bottom-28)ly.scrollTop+=14}
-function lyMove(mv,l,z){
- if(!mv||!l||mv===l||!L.includes(mv)||!L.includes(l)){ui();return}
- const kids=h=>{const r=[],w=x=>L.forEach(y=>{if(y.inGroup===x.id&&!r.includes(y)){r.push(y);if(y.isGroup)w(y)}});w(h);return r};
- let mvs;
- if(mv.isGroup)mvs=[mv,...kids(mv)];
- else if(SELL.size>1&&SELL.has(mv))mvs=[...SELL].filter(x=>!x.isGroup&&L.includes(x)&&(x===mv||!x.lock));
- else mvs=[mv];
- mvs=L.filter(x=>mvs.includes(x));
- let tgt=l,pos=z;
- if(mv.isGroup){ /* folder dipindah sebagai satu blok, tidak bersarang */
-  while(tgt.inGroup){const h=L.find(x=>x.isGroup&&x.id===tgt.inGroup);if(!h)break;tgt=h}
-  if(pos=='into')pos='below'}
- if(mvs.includes(tgt)){ui();return}
- const blk=tgt.isGroup?[tgt,...kids(tgt)]:[tgt];
- L=L.filter(x=>!mvs.includes(x));
- let idx,grp=null;
- if(pos=='above'){idx=L.indexOf(tgt)+1;grp=tgt.inGroup||null}
- else if(pos=='into'){idx=L.indexOf(tgt);grp=tgt.id;tgt.open=true}
- else if(tgt.isGroup&&tgt.open&&!mv.isGroup){idx=L.indexOf(tgt);grp=tgt.id}
- else{idx=Math.min(...blk.map(x=>L.indexOf(x)));grp=tgt.inGroup||null;
-  if(idx<=0&&L[0]&&L[0].lock&&!L[0].isGroup)idx=1}   /* jangan masuk di bawah layer Background yang terkunci */
- L.splice(idx,0,...mvs);
- if(mv.isGroup)delete mv.inGroup;
- else mvs.forEach(x=>{if(grp!=null)x.inGroup=grp;else delete x.inGroup});
- push('Pindah layer');sync()}
 function ui(){
  ly.innerHTML='';
  const revL=[...L].reverse();
@@ -873,22 +789,33 @@ function ui(){
   }
   const s=document.createElement('span');s.textContent=l.name;if(l.lock)s.style.fontStyle='italic';if(l.isGroup)s.style.fontWeight='600';d.append(s);
   if(!l.isGroup)d.append(lockEl(l));
-  d.draggable=true;d._l=l;
-  d.ondragstart=e=>{lyDrag=l;e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',l.name||'layer')}catch(_){}setTimeout(()=>{d.style.opacity='.5'},0)};
-  d.ondragend=()=>{if(lyDrag){lyDrag=null;ui()}};
-  d.ondragover=e=>{if(!lyDrag)return;e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='move';lyAutoScroll(e);lyMark(d,lyZone(e,d,l),gh)};
-  d.ondragleave=e=>{if(e.relatedTarget&&d.contains(e.relatedTarget))return;lyUnmark(d,gh)};
-  d.ondrop=e=>{e.preventDefault();e.stopPropagation();const z=lyZone(e,d,l),mv=lyDrag;lyDrag=null;lyUnmark(d,gh);lyMove(mv,l,z)};
+  d.draggable=true;
+  d.ondragstart=e=>{lyDrag=l;e.dataTransfer.effectAllowed='move';d.style.opacity='.5'};
+  d.ondragend=()=>{d.style.opacity=''};
+  d.ondragover=e=>{e.preventDefault();d.style.boxShadow='inset 0 -2px 0 var(--a)'};
+  d.ondragleave=()=>{d.style.boxShadow=gh?'inset 3px 0 0 color-mix(in srgb,var(--t) 22%,transparent)':''};
+  d.ondrop=e=>{e.preventDefault();d.style.boxShadow='';if(!lyDrag||lyDrag===l)return;
+   const mv=lyDrag;
+   if(mv.isGroup){
+    /* pindahkan folder beserta isinya sebagai satu blok */
+    const blk=L.filter(x=>x===mv||x.inGroup===mv.id);if(blk.includes(l))return;
+    const h2=l.isGroup?l:(l.inGroup?grpHead(l.inGroup):null);
+    const anchor=h2?L.find(x=>x===h2||x.inGroup===h2.id):l;
+    L=L.filter(x=>!blk.includes(x));L.splice(L.indexOf(anchor),0,...blk);
+   } else {
+    L=L.filter(x=>x!==mv);L.splice(L.indexOf(l),0,mv);
+    if(l.isGroup){mv.inGroup=l.id;l.open=true}      /* jatuhkan ke folder → masuk grup */
+    else if(l.inGroup)mv.inGroup=l.inGroup;         /* jatuhkan ke anggota → ikut grup itu */
+    else delete mv.inGroup;                         /* jatuhkan ke layer biasa → keluar grup */
+   }
+   push();sync()};
   d.onclick=e=>{if(e.ctrlKey||e.metaKey){A=l;loadLayerSel(l,e.shiftKey?'add':e.altKey?'sub':'new');ui();return}if(e.shiftKey){SELL.has(l)?SELL.delete(l):SELL.add(l);if(A)SELL.add(A)}else SELL.clear();A=l;ui()};
   d.ondblclick=()=>askBox(l.isGroup?'Nama grup':'Nama layer',l.name,n=>{if(n){l.name=n;ui()}});
   d.oncontextmenu=e=>{e.preventDefault();if(!SELL.has(l)){SELL.clear();A=l;ui()}openLayerMenu(l,e.clientX,e.clientY)};
   ly.append(d)});
- ly.ondragover=e=>{if(!lyDrag)return;e.preventDefault();lyAutoScroll(e)};
- ly.ondrop=e=>{if(!lyDrag)return;e.preventDefault();const rows=ly.querySelectorAll('.ly'),last=rows.length&&rows[rows.length-1]._l,mv=lyDrag;lyDrag=null;if(last)lyMove(mv,last,'below');else ui()};
  layerBar();
  const ub=document.getElementById('lUngrp');if(ub)ub.disabled=!grpOfActive();
  if(typeof dockUpdate=='function')dockUpdate();
- try{if(T=='move')ovr()}catch(_){}
  if(!A)return;ADJ.forEach(([k])=>$('#a_'+k).value=A.f[k]);$('#lo').value=A.o;$('#lm').value=A.m}
 function build(){
  buildTools();
@@ -899,7 +826,7 @@ function build(){
 const rs=(c,w,h)=>{const n=mk(Math.max(1,w|0),Math.max(1,h|0)),g=n.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(c,0,0,n.width,n.height);return n};
 const md=e=>{const m=$('#smode').value;if((T=='qsel'||T=='osel')&&(e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey)return m=='sub'?'add':'sub';if(T!='qsel'&&T!='osel'&&e.shiftKey&&e.altKey)return'int';return e.shiftKey?'add':e.altKey?'sub':m};
 const selPath=(g,a,b,mod)=>{let w=b.x-a.x,h=b.y-a.y,x0=a.x,y0=a.y;if(mod&&mod.sh){const q=Math.max(Math.abs(w),Math.abs(h));w=(w<0?-q:q);h=(h<0?-q:q)}if(mod&&mod.al){x0=a.x-w;y0=a.y-h;w*=2;h*=2}T=='esel'?g.ellipse(x0+w/2,y0+h/2,Math.abs(w/2),Math.abs(h/2),0,0,7):g.rect(x0,y0,w,h)};
-function ovr(){ox.clearRect(0,0,D.w,D.h);ovrX();if(T=='move')try{moveBoxes()}catch(_){}if(SEL&&!QM){const t=Math.max(1,Math.round(1.2/V.s));if(!SEL.e||SEL.t!=t){SEL.e=edge(SEL.m,t);SEL.t=t}ants()}
+function ovr(){ox.clearRect(0,0,D.w,D.h);ovrX();if(SEL&&!QM){const t=Math.max(1,Math.round(1.2/V.s));if(!SEL.e||SEL.t!=t){SEL.e=edge(SEL.m,t);SEL.t=t}ants()}
  if(T=='xf'&&A&&!A.isGroup){const S=xfSess(),cx=A.x+A.c.width/2,cy=A.y+A.c.height/2,w=S.w,h=S.h,r=8/V.s;ox.save();ox.translate(cx,cy);ox.rotate(S.a);ox.lineWidth=1.5/V.s;ox.strokeStyle='#4c8dff';ox.fillStyle='#fff';ox.strokeRect(-w/2,-h/2,w,h);[[-1,-1],[1,-1],[1,1],[-1,1]].forEach(([a,b])=>{const x=a*w/2,y=b*h/2;ox.fillRect(x-r/2,y-r/2,r,r);ox.strokeRect(x-r/2,y-r/2,r,r)});ox.restore()}}
 function featherM(m,f){f=+f||0;if(f<=0.4)return m;const w=m.width,h=m.height,a=mAlpha(m),o=gaussF(Float32Array.from(a),w,h,f/2,1),c=mk(w,h),g=c.getContext('2d'),im=g.createImageData(w,h),d=im.data;for(let i=0;i<a.length;i++){const v=Math.max(0,Math.min(255,o[i]));if(v>0){d[i*4]=76;d[i*4+1]=141;d[i*4+2]=255;d[i*4+3]=v}}g.putImageData(im,0,0);return c}
 function comb(m,mode){if(!SEL||mode=='new'){SEL={m}}else{const g=SEL.m.getContext('2d');g.globalCompositeOperation=mode=='add'?'source-over':mode=='int'?'destination-in':'destination-out';g.drawImage(m,0,0);g.globalCompositeOperation='source-over';SEL.e=null}ovr()}
@@ -923,7 +850,7 @@ const selOp={all:()=>comb(mkm(g=>g.fillRect(0,0,D.w,D.h)),'new'),none:()=>{SEL=n
  copy:()=>{if(!SEL||!A)return;addLayer('Seleksi',lift(0));push();sync()}};
 const pt=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)/V.s,y:(e.clientY-r.top)/V.s}};
 const hex=c=>[1,3,5].map(i=>parseInt(c.substr(i,2),16));
-function stroke(a,b){if(QM){qmStroke(a,b);return}if(T=='brush'&&BRMODE!=='normal'){modeStroke(a,b,BRMODE);return}const g=A.c.getContext('2d');if(typeof brSoft=='function'&&brSoft()){brStroke(g,a,b);clipSel();render();return}g.save();g.globalCompositeOperation=T=='eraser'?'destination-out':'source-over';g.globalAlpha=op.value/100;g.strokeStyle=g.fillStyle=col.value;g.lineWidth=+sz.value;g.lineCap=g.lineJoin='round';g.beginPath();g.moveTo(a.x-A.x,a.y-A.y);g.lineTo(b.x-A.x+.01,b.y-A.y);g.stroke();g.restore();clipSel();render()}
+function stroke(a,b){if(QM){qmStroke(a,b);return}if(T=='brush'&&BRMODE!=='normal'){modeStroke(a,b,BRMODE);return}const g=A.c.getContext('2d');if(typeof brSoft=='function'&&brSoft()){brStroke(g,a,b);clipSel();renderSoon();return}g.save();g.globalCompositeOperation=T=='eraser'?'destination-out':'source-over';g.globalAlpha=op.value/100;g.strokeStyle=g.fillStyle=col.value;g.lineWidth=+sz.value;g.lineCap=g.lineJoin='round';g.beginPath();g.moveTo(a.x-A.x,a.y-A.y);g.lineTo(b.x-A.x+.01,b.y-A.y);g.stroke();g.restore();clipSel();renderSoon()}
 function shape(g,a,b,dx,dy){g.save();g.strokeStyle=g.fillStyle=col.value;g.globalAlpha=op.value/100;g.lineWidth=+sz.value;g.lineCap='round';g.beginPath();const x=a.x-dx,y=a.y-dy;let w=b.x-a.x,h=b.y-a.y;if(SHF){if(T=='line'){const sq=snap45(a,b);w=sq.x-a.x;h=sq.y-a.y}else{const mm=Math.max(Math.abs(w),Math.abs(h));w=Math.sign(w||1)*mm;h=Math.sign(h||1)*mm}}
  if(T=='line'){g.moveTo(x,y);g.lineTo(x+w,y+h)}else if(T=='rect')g.rect(x,y,w,h);else g.ellipse(x+w/2,y+h/2,Math.abs(w/2),Math.abs(h/2),0,0,7);
  fillc.checked&&T!='line'?g.fill():g.stroke();g.restore()}
@@ -1065,7 +992,7 @@ st.onpointermove=e=>{if(!drag)return;
  else if(T=='brush'||T=='eraser'){const bq=lockP(p,e);if(bq.x!=drag.last.x||bq.y!=drag.last.y){stroke(drag.last,bq);drag.last=bq}}
  else if(drag.xr){const f=drag.xr,S=XFS;drag.did=1;let a=f.r0+Math.atan2(p.y-f.c.y,p.x-f.c.x)-f.a0;if(e.shiftKey){const k=Math.PI/12;a=Math.round(a/k)*k}S.a=a;S.cx=f.c.x;S.cy=f.c.y;setRotCur();if(xfBake(S)){render();ovr()}}
  else if(drag.xf){const f=drag.xf,S=XFS;drag.did=1;const co=Math.cos(f.a),si=Math.sin(f.a),q=xfLocal(p,f.c,f.a),sx=f.i==0||f.i==3?-1:1,sy=f.i<2?-1:1,ax=-sx*f.w/2,ay=-sy*f.h/2;let w=Math.abs(q.x-ax),h=Math.abs(q.y-ay);if(!e.shiftKey){const k=Math.max(w/f.w,h/f.h);w=f.w*k;h=f.h*k}w=Math.max(4,Math.round(w));h=Math.max(4,Math.round(h));const lx=ax+sx*w/2,ly=ay+sy*h/2;S.w=w;S.h=h;S.cx=f.c.x+lx*co-ly*si;S.cy=f.c.y+lx*si+ly*co;if(xfBake(S)){render();ovr()}}
- else if(T=='move'||drag.mv){if(!drag.ls)drag.ls=[...new Set([...SELL,...(A.isGroup?L.filter(x=>x.inGroup===A.id):[])])].filter(l=>l!==A&&!l.lock).map(l=>[l,l.x,l.y]);const mq=e.shiftKey?snap45(drag.s,p):p;A.x=Math.round(drag.l.x+mq.x-drag.s.x);A.y=Math.round(drag.l.y+mq.y-drag.s.y);drag.ls.forEach(([l,x,y])=>{l.x=x+Math.round(mq.x-drag.s.x);l.y=y+Math.round(mq.y-drag.s.y)});mvFrame()}
+ else if(T=='move'||drag.mv){if(!drag.ls)drag.ls=[...new Set([...SELL,...(A.isGroup?L.filter(x=>x.inGroup===A.id):[])])].filter(l=>l!==A&&!l.lock).map(l=>[l,l.x,l.y]);const mq=e.shiftKey?snap45(drag.s,p):p;A.x=Math.round(drag.l.x+mq.x-drag.s.x);A.y=Math.round(drag.l.y+mq.y-drag.s.y);drag.ls.forEach(([l,x,y])=>{l.x=x+Math.round(mq.x-drag.s.x);l.y=y+Math.round(mq.y-drag.s.y)});render();ovr()}
  else{ovr();drag.e=p;if(T=='lasso'){drag.pts=drag.pts||[drag.s];const lq=lockP(p,e);drag.last=lq;drag.pts.push(lq);ox.save();ox.shadowColor='#000';ox.shadowBlur=2;ox.lineWidth=Math.max(1,1/V.s);ox.setLineDash([5,4]);ox.strokeStyle='#fff';ox.beginPath();drag.pts.forEach((q,i)=>i?ox.lineTo(q.x,q.y):ox.moveTo(q.x,q.y));ox.stroke();ox.restore()}else if(T=='sel'||T=='esel'){ox.save();ox.shadowColor='#000';ox.shadowBlur=2;ox.lineWidth=Math.max(1,1/V.s);ox.setLineDash([5,4]);ox.strokeStyle='#fff';ox.beginPath();selPath(ox,drag.s,p,drag.mod={sh:e.shiftKey,al:e.altKey});ox.stroke();ox.restore()}else if(T=='crop'){ox.save();ox.fillStyle='#0008';ox.fillRect(0,0,D.w,D.h);ox.clearRect(drag.s.x,drag.s.y,p.x-drag.s.x,p.y-drag.s.y);ox.setLineDash([6,4]);ox.strokeStyle='#fff';ox.strokeRect(drag.s.x,drag.s.y,p.x-drag.s.x,p.y-drag.s.y);ox.restore()}else shape(ox,drag.s,p,0,0)}};
 st.onpointerup=e=>{if(!drag)return;const d=drag;drag=null;BMS=null;if(d.pan)return;if((T=='brush'||T=='eraser'||T=='heal'||(T=='clone'&&d.cl))&&d.last)LSP={x:d.last.x,y:d.last.y,l:A,d:cur};if(NT.has(T)){newUp(d,pt(e),e);return}const p=d.e||pt(e);bk=null;ovr();
  if(d.xf||d.xr||d.mv){if((d.xf||d.xr)&&!d.did){ovr();return}push();if(XFS)XFS.hs=H[H.length-1];ovr();return}
@@ -1116,25 +1043,6 @@ addEventListener('keydown',e=>{if(document.body.classList.contains('home'))retur
  if(k=='['){sz.value=Math.max(1,sz.value-4);sz.dispatchEvent(new Event('input'))}else if(k==']'){sz.value=+sz.value+4;sz.dispatchEvent(new Event('input'))}
  else{const t=TOOLS.find(t=>t[1].toLowerCase()==k);if(t)setT(t[0])}});
 addEventListener('keyup',e=>{if(e.key==' ')sp=false});
-/* ---- Move Tool: geser dengan tombol panah (1 px, Shift = 10 px). Beberapa ketukan beruntun = 1 langkah undo ---- */
-let _ngD=0,_ngT=0;
-function nudgeCommit(){clearTimeout(_ngT);if(_ngD){_ngD=0;push('Pindah (panah)')}}
-addEventListener('keydown',e=>{
- if(T!='move'||drag||document.body.classList.contains('home'))return;
- if(e.ctrlKey||e.metaKey||e.altKey)return;
- const dx=e.key=='ArrowLeft'?-1:e.key=='ArrowRight'?1:0,dy=e.key=='ArrowUp'?-1:e.key=='ArrowDown'?1:0;
- if(!dx&&!dy)return;
- const tg=e.target;if(tg&&(/INPUT|SELECT|TEXTAREA/.test(tg.tagName)||tg.isContentEditable))return;
- if(document.querySelector('.fdlg,#dlg2,.mdl'))return;
- if(!A||A.lock)return;
- e.preventDefault();e.stopPropagation();
- if(SEL&&!_ngD){addLayer('Dipindah',lift(1));SEL=null}   /* ada seleksi: isinya diangkat ke layer baru, sama seperti saat diseret */
- const k=e.shiftKey?10:1,ls=[...new Set([...SELL,...(A.isGroup?L.filter(x=>x.inGroup===A.id):[])])].filter(l=>l!==A&&!l.lock);
- A.x+=dx*k;A.y+=dy*k;ls.forEach(l=>{l.x+=dx*k;l.y+=dy*k});
- _ngD=1;clearTimeout(_ngT);_ngT=setTimeout(nudgeCommit,450);
- mvFrame()},true);
-addEventListener('keyup',e=>{if(/^Arrow/.test(e.key))nudgeCommit()});
-addEventListener('blur',nudgeCommit);
 $('#sAll').onclick=selOp.all;$('#sNone').onclick=selOp.none;$('#sInv').onclick=selOp.inv;$('#sDel').onclick=selOp.del;$('#sCpy').onclick=selOp.copy;
 const sc=()=>Math.max(1,+$('#sc').value)/100;
 $('#xL').onclick=()=>{const s=sc(),w=A.c.width,h=A.c.height;if(w*s>8000||h*s>8000)return msgBox('Terlalu besar (maks 8000px)');const mx=A.x+w/2,my=A.y+h/2;A.c=rs(A.c,w*s,h*s);A.x=Math.round(mx-A.c.width/2);A.y=Math.round(my-A.c.height/2);push();sync()};
@@ -1173,11 +1081,7 @@ function closeAsk(d){if(document.querySelector('.fdlg.fcl'))return;
   catch(e){toast('Gagal menyimpan: '+(e.message||e));bs.forEach(x=>x.disabled=false);b.textContent='Simpan '+(fm=='JPEG'?'JPG':fm)}});
  addEventListener('keydown',kd,true);document.body.append(o)}
 function closeDoc(i){saveDoc();const d=docs[i];if(d.H.length>1&&!d.ok&&d.H[d.H.length-1]!==d.savedSnap){closeAsk(d);return}if(d.type!='Dokumen'||d.H.length>1)addRecent(d);docs.splice(i,1);if(!docs.length){cur=null;H=[];L=[];A=null;SEL=null;goHome();return}if(d===cur){cur=null;showDoc(docs[Math.min(i,docs.length-1)])}else renderTabs()}
-function renderTabs(){const t=$('#tabs');t.innerHTML='';const hb=document.createElement('div');hb.className='tab';hb.textContent='⌂';hb.title='Home';hb.onclick=goHome;t.append(hb);docs.forEach((d,i)=>{const e=document.createElement('div');e.className='tab'+(d===cur?' on':'');const s=document.createElement('span');s.textContent=tl(d);const x=document.createElement('b');x.textContent='×';x.onclick=ev=>{ev.stopPropagation();closeDoc(i)};e.append(s,x);e.onclick=()=>{if(d!==cur)showDoc(d)};e._doc=d;
- e.ondragover=ev=>{if(lyDrag&&d!==cur){ev.preventDefault();ev.dataTransfer.dropEffect='copy';e.classList.add('dt')}};
- e.ondragleave=()=>e.classList.remove('dt');
- e.ondrop=ev=>{ev.preventDefault();e.classList.remove('dt');const mv=lyDrag;lyDrag=null;if(mv&&d!==cur)sendToDoc(collectSend(mv),d)};
- t.append(e)})}
+function renderTabs(){const t=$('#tabs');t.innerHTML='';const hb=document.createElement('div');hb.className='tab';hb.textContent='⌂';hb.title='Home';hb.onclick=goHome;t.append(hb);docs.forEach((d,i)=>{const e=document.createElement('div');e.className='tab'+(d===cur?' on':'');const s=document.createElement('span');s.textContent=tl(d);const x=document.createElement('b');x.textContent='×';x.onclick=ev=>{ev.stopPropagation();closeDoc(i)};e.append(s,x);e.onclick=()=>{if(d!==cur)showDoc(d)};t.append(e)})}
 const PS={Foto:[['Foto 4 x 6 in',4,6,'in',300],['Foto 5 x 7 in',5,7,'in',300],['Foto 8 x 10 in',8,10,'in',300],['Pasfoto 3 x 4 cm',3,4,'cm',300],['Pasfoto 4 x 6 cm',4,6,'cm',300],['Persegi 12 x 12 in',12,12,'in',150]],
 Cetak:[['A4',210,297,'mm',300],['A5',148,210,'mm',300],['A3',297,420,'mm',300],['Letter',8.5,11,'in',300],['Kartu nama',90,55,'mm',300],['Poster 24 x 36 in',24,36,'in',150]],
 'Seni & Ilustrasi':[['Persegi',2000,2000,'px',72],['Lanskap',3000,2000,'px',72],['Potret',2000,3000,'px',72],['Sampul buku',1600,2560,'px',72]],
@@ -1258,7 +1162,7 @@ const PT=(()=>{const c=mk(8,8),g=c.getContext('2d'),im=g.createImageData(8,8);fo
 let AN=null,ph=0;
 function edge(m,t){const I=cl(m),g=I.getContext('2d');g.globalCompositeOperation='destination-in';[[t,0],[-t,0],[0,t],[0,-t]].forEach(([x,y])=>g.drawImage(m,x,y));const E=cl(m),e=E.getContext('2d');e.globalCompositeOperation='destination-out';e.drawImage(I,0,0);return E}
 function ants(){const E=SEL.e,w=E.width,h=E.height;if(!AN||AN.width!=w||AN.height!=h)AN=mk(w,h);const g=AN.getContext('2d');g.globalCompositeOperation='source-over';g.clearRect(0,0,w,h);const p=g.createPattern(PT,'repeat');p.setTransform(new DOMMatrix().scale(Math.max(1,1/V.s)).translate(ph,0));g.fillStyle=p;g.fillRect(0,0,w,h);g.globalCompositeOperation='destination-in';g.drawImage(E,0,0);ox.drawImage(AN,0,0)}
-setInterval(()=>{if(SEL&&!drag&&!document.body.classList.contains('home')){ph=(ph+1)%8;ovr()}},PERF.lowEnd?260:120);
+setInterval(()=>{if(!document.hidden&&SEL&&!drag&&!document.body.classList.contains('home')){ph=(ph+1)%8;ovr()}},300);
 function accord(){document.querySelectorAll('#side h4.__none').forEach(h=>{const s=document.createElement('div');s.className='sec';let n=h.nextSibling;const mv=[];while(n&&n.tagName!='H4'){mv.push(n);n=n.nextSibling}mv.forEach(x=>s.append(x));h.after(s);const open=/^(Alat|Layer)$/.test(h.textContent);h.classList.toggle('cl',!open);s.hidden=!open;h.onclick=()=>{const c=!s.hidden;s.hidden=c;h.classList.toggle('cl',c)}})}
 function modal(msg,def,mode,cb){const o=document.createElement('div');o.id='dlg2';o.innerHTML='<div class="mbx"><p></p><input type="text"><div class="ab"><button class="pri">OK</button><button class="cn">Batal</button></div></div>';o.querySelector('p').textContent=msg;const i=o.querySelector('input'),cn=o.querySelector('.cn'),ok=o.querySelector('.pri');if(mode!='ask')i.style.display='none';if(mode=='msg')cn.style.display='none';i.value=def||'';document.body.append(o);const done=v=>{o.remove();if(v!=null&&cb)cb(v)};ok.onclick=()=>done(mode=='ask'?i.value:true);cn.onclick=()=>done(null);o.onkeydown=e=>{e.stopPropagation();if(e.key=='Enter')ok.click();if(e.key=='Escape')cn.click()};setTimeout(()=>(mode=='ask'?i:ok).focus(),30)}
 const askBox=(m,d,cb)=>modal(m,d,'ask',cb),confirmBox=(m,cb)=>modal(m,'','conf',cb),msgBox=m=>modal(m,'','msg');
@@ -1333,7 +1237,7 @@ const SELX=SEP+['#sAll|Semua','#sNone|Batal pilih','#sInv|Balik','#sDel|Hapus is
 const AL=(v,p)=>`<button class="ib" data-fn="al" data-v="${v}" title="Rata ${v}">${oic(p)}</button>`;
 const FONTS=[...fam.options].map(o=>o.value);
 const BARS={
- move:()=>`<label class="ob" title="Klik di kanvas langsung memilih layer teratas yang tidak terkunci dan pikselnya tidak transparan" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" id="autoSelChk" ${AUTOSEL?'checked':''}> Auto-Select</label>`+hint('Seret untuk memindahkan layer atau isi seleksi · Shift = lurus (45°) · Tombol panah = geser 1 px (Shift+panah = 10 px) · Seret ke tab dokumen lain = salin objek')+SEP+['#bFH|⇋ Balik H','#bFV|⇅ Balik V','#bRot|⟳ Putar 90°'].map(x=>{const[a,b]=x.split('|');return`<button class="ob" data-click="${a}">${b}</button>`}).join(''),
+ move:()=>`<label class="ob" title="Klik di kanvas langsung memilih layer teratas yang tidak terkunci dan pikselnya tidak transparan" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" id="autoSelChk" ${AUTOSEL?'checked':''}> Auto-Select</label>`+hint('Seret untuk memindahkan layer atau isi seleksi · Shift = lurus (45°)')+SEP+['#bFH|⇋ Balik H','#bFV|⇅ Balik V','#bRot|⟳ Putar 90°'].map(x=>{const[a,b]=x.split('|');return`<button class="ob" data-click="${a}">${b}</button>`}).join(''),
  xf:()=>`<label class="ol">Skala<input type="number" class="nb" data-bind="#sc" min="1" max="800">%</label><button class="ob" data-click="#xL">Skala layer</button><button class="ob" data-click="#xD">Skala gambar</button><button class="ob" data-click="#xF">Pas kanvas</button>`+SEP+BTN('xfok','✓ Terapkan (Enter)')+BTN('xfno','✕ Batal (Esc)')+SEP+hint('Tarik sudut = skala (Shift = bebas) · seret di luar kotak = putar (Shift = kelipatan 15°) · seret isi = pindah'),
  sel:()=>MI(RCT)+SEP+`<label class="ol" title="Feather (px): tepi seleksi dilembutkan">Feather<input type="number" class="nb" data-bind="#sfea" min="0" max="250">px</label>`+SELX+SEP+hint('Shift = tambah · Alt = kurangi · Shift+Alt = irisan · saat menyeret: Shift = persegi, Alt = dari tengah · seret di dalam seleksi = geser seleksi'),
  esel:()=>MI(RCT)+SEP+`<label class="ol" title="Feather (px): tepi seleksi dilembutkan">Feather<input type="number" class="nb" data-bind="#sfea" min="0" max="250">px</label>`+SELX+SEP+hint('Shift = tambah · Alt = kurangi · Shift+Alt = irisan · saat menyeret: Shift = lingkaran, Alt = dari tengah · seret di dalam seleksi = geser seleksi'),
@@ -2523,57 +2427,30 @@ async function pdfBlob(c,q){const jb=new Uint8Array(await (await cBlob(c,'image/
  offs[5]=pos;add('5 0 obj\n<< /Length '+cs.length+' >>\nstream\n'+cs+'\nendstream\nendobj\n');
  const xr=pos;add('xref\n0 6\n0000000000 65535 f \n'+[1,2,3,4,5].map(i=>String(offs[i]).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+xr+'\n%%EOF\n');
  return new Blob(parts,{type:'application/pdf'})}
-/* ---- Penulis PSD standar Photoshop: layer + folder (grup), kompresi RLE (PackBits), resolusi 72 dpi, gambar gabungan ---- */
-async function psdBlob(){saveDoc();const flat=flatCanvas('JPEG',1);
+/* ---- Penulis PSD (layer terpisah, RGB 8-bit, tanpa kompresi) ---- */
+function psdBlob(){saveDoc();const flat=flatCanvas('JPEG',1);
+ const ls=L.filter(l=>!l.isGroup&&l.c&&l.c.width>0&&l.c.height>0);
  const b16=v=>{const b=new Uint8Array(2);new DataView(b.buffer).setUint16(0,v&65535);return b},b32=v=>{const b=new Uint8Array(4);new DataView(b.buffer).setUint32(0,v>>>0);return b},str=t=>Uint8Array.from(t,c=>c.charCodeAt(0)&255);
  const cat=a=>{let n=0;a.forEach(x=>n+=x.length);const o=new Uint8Array(n);let q=0;a.forEach(x=>{o.set(x,q);q+=x.length});return o};
- const tick=()=>new Promise(r=>setTimeout(r,0));
  const BM={'source-over':'norm',multiply:'mul ',screen:'scrn',overlay:'over',darken:'dark',lighten:'lite','color-dodge':'div ','color-burn':'idiv','hard-light':'hLit','soft-light':'sLit',difference:'diff',exclusion:'smud',hue:'hue ',saturation:'sat ',color:'colr',luminosity:'lum '};
- /* PackBits per baris -> {cnt: panjang tiap baris (u16), dat: data} */
- const rle=(pl,w,h)=>{const mx=w+((w+127)>>7)+2,buf=new Uint8Array(h*mx),cnt=new Uint8Array(h*2),dv=new DataView(cnt.buffer);let q=0;
-  for(let y=0;y<h;y++){const o=y*w,q0=q;let i=0;
-   while(i<w){let r=1;while(i+r<w&&r<128&&pl[o+i+r]==pl[o+i])r++;
-    if(r>=2){buf[q++]=257-r;buf[q++]=pl[o+i];i+=r}
-    else{const s0=i;let n=1;i++;while(i<w&&n<128&&!(i+1<w&&pl[o+i]==pl[o+i+1])){n++;i++}buf[q++]=n-1;for(let k=0;k<n;k++)buf[q++]=pl[o+s0+k]}}
-   dv.setUint16(y*2,q-q0)}
-  return{cnt,dat:buf.subarray(0,q)}};
- const pascalOf=nm=>{const asc=nm.replace(/[^\x20-\x7e]/g,'?').slice(0,255),pl=1+asc.length;return cat([Uint8Array.of(asc.length),str(asc),new Uint8Array((4-pl%4)%4)])};
- const luniOf=nm=>{const un=new Uint8Array(4+nm.length*2),dv=new DataView(un.buffer);dv.setUint32(0,nm.length);for(let i=0;i<nm.length;i++)dv.setUint16(4+i*2,nm.charCodeAt(i));
-  const unp=cat([un,new Uint8Array((4-un.length%4)%4)]);return cat([str('8BIM'),str('luni'),b32(unp.length),unp])};
- const lsctOf=(type,key)=>cat([str('8BIM'),str('lsct'),b32(12),b32(type),str('8BIM'),str(key)]);
- const recs=[],datas=[];let count=0;
- const opOf=l=>Math.max(0,Math.min(255,Math.round((l.o==null?100:l.o)*2.55)));
- const visF=l=>(l.v===0||l.v===false)?2:0;
- const addSection=(name,type,g,divider)=>{ /* catatan: record "folder" tanpa piksel */
-  const nm=String(name||'Group').slice(0,200),extra=cat([b32(0),b32(0),pascalOf(nm),luniOf(nm),lsctOf(type,divider?'norm':(g.m&&g.m!='source-over'&&BM[g.m]?BM[g.m]:'pass'))]);
-  recs.push(cat([b32(0),b32(0),b32(0),b32(0),b16(4),b16(0),b32(2),b16(1),b32(2),b16(2),b32(2),b16(65535),b32(2),
-   str('8BIM'),str(divider?'norm':(g.m&&g.m!='source-over'&&BM[g.m]?BM[g.m]:'pass')),Uint8Array.of(divider?255:opOf(g),0,divider?0:visF(g),0),b32(extra.length),extra]));
-  datas.push(cat([b16(0),b16(0),b16(0),b16(0)]));count++};
- const addLayer=async l=>{const w=l.c.width,h=l.c.height;let src=l.c;
+ const recs=[],datas=[];
+ for(const l of ls){const w=l.c.width,h=l.c.height;let src=l.c;
   if(l.mask&&l.mask.width&&l.mask.height){src=mk(w,h);const g=src.getContext('2d');g.drawImage(l.c,0,0);g.globalCompositeOperation='destination-in';g.drawImage(l.mask,-l.x,-l.y)}
   const id=src.getContext('2d').getImageData(0,0,w,h).data,n=w*h,ch=[0,1,2,3].map(()=>new Uint8Array(n));
   for(let i=0,j=0;i<n;i++,j+=4){ch[0][i]=id[j];ch[1][i]=id[j+1];ch[2][i]=id[j+2];ch[3][i]=id[j+3]}
-  const enc=ch.map(c=>rle(c,w,h)),lens=enc.map(e=>2+e.cnt.length+e.dat.length);
-  const nm=String(l.name||'Layer').slice(0,200),extra=cat([b32(0),b32(0),pascalOf(nm),luniOf(nm)]);
-  recs.push(cat([b32(l.y),b32(l.x),b32(l.y+h),b32(l.x+w),b16(4),b16(0),b32(lens[0]),b16(1),b32(lens[1]),b16(2),b32(lens[2]),b16(65535),b32(lens[3]),
-   str('8BIM'),str(BM[l.m]||'norm'),Uint8Array.of(opOf(l),0,visF(l),0),b32(extra.length),extra]));
-  datas.push(cat(enc.flatMap(e=>[b16(1),e.cnt,e.dat])));count++;await tick()};
- /* susun pohon: folder = [pembatas] + isi + [header folder], urutan bawah -> atas seperti di Photoshop */
- const isLayer=l=>!l.isGroup&&l.c&&l.c.width>0&&l.c.height>0,seen=new Set();
- const hasGrp=x=>x.inGroup&&L.some(g=>g.isGroup&&g.id===x.inGroup);
- const walk=async list=>{for(const x of list){if(seen.has(x))continue;seen.add(x);
-   if(x.isGroup){addSection('</Layer group>',3,x,true);await walk(L.filter(y=>y.inGroup===x.id));addSection(x.name,x.open?1:2,x,false)}
-   else if(isLayer(x))await addLayer(x)}};
- await walk(L.filter(x=>!hasGrp(x)));
- let li=cat([b16(count),...recs,...datas]);if(li.length%2)li=cat([li,new Uint8Array(1)]);
+  const nm=String(l.name||'Layer').slice(0,200),asc=nm.replace(/[^\x20-\x7e]/g,'?'),pl=1+asc.length,pp=(4-pl%4)%4,pascal=cat([Uint8Array.of(asc.length),str(asc),new Uint8Array(pp)]);
+  const un=new Uint8Array(4+nm.length*2);new DataView(un.buffer).setUint32(0,nm.length);for(let i=0;i<nm.length;i++)new DataView(un.buffer).setUint16(4+i*2,nm.charCodeAt(i));
+  const unp=cat([un,new Uint8Array((4-un.length%4)%4)]),luni=cat([str('8BIM'),str('luni'),b32(unp.length),unp]);
+  const extra=cat([b32(0),b32(0),pascal,luni]);
+  recs.push(cat([b32(l.y),b32(l.x),b32(l.y+h),b32(l.x+w),b16(4),b16(0),b32(2+n),b16(1),b32(2+n),b16(2),b32(2+n),b16(65535),b32(2+n),
+   str('8BIM'),str(BM[l.m]||'norm'),Uint8Array.of(Math.max(0,Math.min(255,Math.round((l.o==null?100:l.o)*2.55))),0,l.v===0||l.v===false?2:0,0),b32(extra.length),extra]));
+  datas.push(cat([b16(0),ch[0],b16(0),ch[1],b16(0),ch[2],b16(0),ch[3]]))}
+ let li=cat([b16(ls.length),...recs,...datas]);if(li.length%2)li=cat([li,new Uint8Array(1)]);
  const lmi=cat([b32(li.length),li,b32(0)]);
- /* image resources: resolusi 72 dpi (ID 0x03ED) */
- const res=cat([str('8BIM'),b16(0x03ED),Uint8Array.of(0,0),b32(16),b32(0x00480000),b16(1),b16(1),b32(0x00480000),b16(1),b16(1)]);
- const fd=flat.getContext('2d').getImageData(0,0,flat.width,flat.height).data,m=flat.width*flat.height,pls=[0,1,2].map(()=>new Uint8Array(m));
- for(let i=0,j=0;i<m;i++,j+=4){pls[0][i]=fd[j];pls[1][i]=fd[j+1];pls[2][i]=fd[j+2]}
- const me=pls.map(pl=>rle(pl,flat.width,flat.height));
+ const fd=flat.getContext('2d').getImageData(0,0,flat.width,flat.height).data,m=flat.width*flat.height,pl=new Uint8Array(m*3);
+ for(let i=0,j=0;i<m;i++,j+=4){pl[i]=fd[j];pl[m+i]=fd[j+1];pl[2*m+i]=fd[j+2]}
  const head=cat([str('8BPS'),b16(1),new Uint8Array(6),b16(3),b32(flat.height),b32(flat.width),b16(8),b16(3)]);
- return new Blob([head,b32(0),b32(res.length),res,b32(lmi.length),lmi,b16(1),...me.map(e=>e.cnt),...me.map(e=>e.dat)],{type:'image/vnd.adobe.photoshop'})}
+ return new Blob([head,b32(0),b32(0),b32(lmi.length),lmi,b16(0),pl],{type:'image/vnd.adobe.photoshop'})}
 function flatCanvas(fmt,scale){render();const c=mk(Math.max(1,Math.round(D.w*scale)),Math.max(1,Math.round(D.h*scale))),g=c.getContext('2d');if(fmt!='PNG'){g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height)}g.imageSmoothingQuality='high';g.drawImage(cv,0,0,c.width,c.height);return c}
 function fsDlg(title,body,okText,onOk,onCancel){let done=0;const o=document.createElement('div');o.className='fdlg';
  o.innerHTML=`<div class="fbox"><h3>${title}</h3><div>${body}</div><div class="fab"><button class="fok">${okText}</button><button class="fno">Batal</button></div></div>`;
@@ -3173,7 +3050,7 @@ function selWatch(){if(H_PD||!cur||!A||document.body.classList.contains('home'))
  const had=!!HSEL,h=HLBL&&Date.now()-HLBL.ts<60000?HLBL.t:null;HLBL=null;
  push(h||(SEL?'Seleksi — '+hTool():'Batal Seleksi'))}
 ['pointerup','keyup','click','change'].forEach(ev=>document.addEventListener(ev,()=>setTimeout(selWatch,0)));
-setInterval(selWatch,500);
+setInterval(()=>{if(!document.hidden)selWatch()},1000);
 /* ===== Font picker ala Photoshop untuk alat Teks + Enter = selesai menulis ===== */
 const FNT_RAW="Serif:Times New Roman,Georgia,Garamond,Palatino Linotype,Palatino,Book Antiqua,Bookman Old Style,Cambria,Cambria Math,Century,Century Schoolbook,Constantia,Baskerville Old Face,Baskerville,Bodoni MT,Bodoni 72,Calisto MT,Californian FB,Centaur,Didot,Goudy Old Style,Minion Pro,Perpetua,Sylfaen,Playfair Display,Merriweather,Lora,Libre Baskerville,Cormorant Garamond,EB Garamond,Noto Serif,Source Serif Pro,PT Serif,Crimson Text,Hoefler Text,Big Caslon,Bell MT,Footlight MT Light,Georgia Pro,Lucida Bright,Lucida Fax,Engravers MT,Cinzel,Cinzel Decorative,Charter,Iowan Old Style,Sitka Text,Sitka Heading,SimSun,NSimSun,MS Mincho,MS PMincho,Yu Mincho,Batang,Gungsuh,PMingLiU,MingLiU,Liberation Serif,DejaVu Serif,Gabriola,Rockwell Nova,Abril Fatface,Cormorant,Spectral,Vollkorn,Domine,Bree Serif,Old Standard TT,Cardo,Neuton,Gelasio,Tinos\nSlab Serif:Rockwell,Rockwell Condensed,Rockwell Extra Bold,Roboto Slab,Arvo,Bitter,Zilla Slab,Clarendon,Museo Slab,Alfa Slab One,Courier Prime Slab,Josefin Slab,Slabo 27px,Aleo,Crete Round,Memphis,Serifa,Sanchez\nSans Serif:Arial,Arial Narrow,Arial Black,Arial Rounded MT Bold,Helvetica,Helvetica Neue,Verdana,Tahoma,Trebuchet MS,Calibri,Calibri Light,Candara,Corbel,Segoe UI,Segoe UI Light,Segoe UI Semibold,Segoe UI Black,Century Gothic,Franklin Gothic Medium,Franklin Gothic Book,Franklin Gothic Demi,Gill Sans MT,Gill Sans,Lucida Sans,Lucida Sans Unicode,Lucida Grande,Microsoft Sans Serif,Optima,Futura,Avenir,Avenir Next,Myriad Pro,Open Sans,Roboto,Roboto Condensed,Lato,Montserrat,Poppins,Inter,Nunito,Nunito Sans,Raleway,Source Sans Pro,Noto Sans,Ubuntu,Oswald,Impact,Haettenschweiler,Tw Cen MT,Tw Cen MT Condensed,Dubai,Aptos,Bahnschrift,Ebrima,Gadugi,Leelawadee,Leelawadee UI,Malgun Gothic,Meiryo,MS Gothic,MS PGothic,Yu Gothic,SimHei,Microsoft YaHei,Microsoft JhengHei,Nirmala UI,Geneva,SF Pro,Apple SD Gothic Neo,Hiragino Sans,PingFang SC,Verdana Pro,Work Sans,DM Sans,Mulish,Quicksand,Rubik,Karla,Manrope,Barlow,Fira Sans,IBM Plex Sans,PT Sans,Cabin,Josefin Sans,Titillium Web,Exo 2,Liberation Sans,DejaVu Sans,Noto Sans JP,Noto Sans KR,Noto Sans SC,Century Gothic Pro,Univers,Frutiger,Segoe UI Variable,Sans Serif,MS Reference Sans Serif,Lucida Sans Typewriter,Maiandra GD,Britannic Bold,Eras Medium ITC,Eras Light ITC,Eras Demi ITC,Gill Sans MT Condensed,Berlin Sans FB,Trebuchet,Andalus,Arabic Typesetting,Simplified Arabic,Traditional Arabic,Times,Plantagenet Cherokee,Mongolian Baiti,Microsoft Himalaya,Microsoft New Tai Lue,Microsoft PhagsPa,Microsoft Tai Le,Microsoft Yi Baiti,Myanmar Text,Javanese Text,Segoe UI Historic,Sylfaen UI,Shonar Bangla,Kokila,Mangal,Gautami,Latha,Raavi,Shruti,Tunga,Vrinda,Iskoola Pota,DaunPenh,DokChampa,Euphemia,Kalinga,Estrangelo Edessa,MV Boli,Nyala,Plantagenet,Aharoni,David,Miriam,Narkisim,Rod,FrankRuehl,Gisha,Levenim MT\nScript:Brush Script MT,Brush Script Std,Lucida Calligraphy,Monotype Corsiva,Edwardian Script ITC,French Script MT,Freestyle Script,Kunstler Script,Vivaldi,Vladimir Script,Mistral,Palace Script MT,Script MT Bold,Snell Roundhand,Zapfino,Apple Chancery,Pacifico,Dancing Script,Great Vibes,Satisfy,Lobster,Sacramento,Allura,Parisienne,Tangerine,Segoe Script,Blackadder ITC,Pristina,Rage Italic,Harlow Solid Italic,Bickham Script,Alex Brush,Courgette,Kaushan Script,Yellowtail,Cookie,Playball,Marck Script,Italianno,Pinyon Script,Berkshire Swash,Lobster Two,Cursive,Matura MT Script Capitals,Lucida Handwriting Italic\nMonospace:Courier New,Courier,Consolas,Lucida Console,Monaco,Menlo,Andale Mono,Cascadia Code,Cascadia Mono,Fira Code,Fira Mono,JetBrains Mono,Source Code Pro,Roboto Mono,Ubuntu Mono,OCR A Extended,OCR-A,SF Mono,DejaVu Sans Mono,Liberation Mono,Noto Sans Mono,Courier Prime,Space Mono,IBM Plex Mono,Inconsolata,PT Mono,Anonymous Pro,Share Tech Mono,Overpass Mono,Monospace,Lucida Sans Typewriter,Terminal,Fixedsys,Nimbus Mono PS,MS Gothic Mono\nHandwritten:Comic Sans MS,Segoe Print,Ink Free,Bradley Hand ITC,Bradley Hand,Lucida Handwriting,Chalkboard,Chalkboard SE,Marker Felt,Noteworthy,Kristen ITC,Comic Neue,Caveat,Shadows Into Light,Indie Flower,Patrick Hand,Permanent Marker,Reenie Beanie,Rock Salt,Gloria Hallelujah,Architects Daughter,Handlee,Kalam,Covered By Your Grace,Viner Hand ITC,Tempus Sans ITC,Segoe Print Bold,Comic Relief,Bangers,Amatic SC,Gochi Hand,Just Another Hand,Nanum Pen Script,Schoolbell,Coming Soon,Walter Turncoat,Fredericka the Great,Sue Ellen Francisco,Zeyada,Over the Rainbow,Short Stack,Neucha,Annie Use Your Telescope,Rancho,Chilanka,Itim,Mali,Sriracha,Pangolin,Delicious Handrawn\nBlackletter:Old English Text MT,UnifrakturCook,UnifrakturMaguntia,Fraktur,Pirata One,Grenze Gotisch,Jacquard 12,Cloister Black,Goudy Text MT,Fette Fraktur,Textur,Germania One,New Rocker,Metal Mania,Eagle Lake,Kings,Almendra Display,Rakkas\nDecorative:Broadway,Algerian,Bauhaus 93,Berlin Sans FB Demi,Bernard MT Condensed,Castellar,Chiller,Colonna MT,Cooper Black,Copperplate Gothic Bold,Copperplate Gothic Light,Curlz MT,Elephant,Eras Bold ITC,Felix Titling,Forte,Gigi,Gill Sans Ultra Bold,Gloucester MT Extra Condensed,Goudy Stout,Imprint MT Shadow,Jokerman,Juice ITC,Magneto,Niagara Engraved,Niagara Solid,Onyx,Parchment,Papyrus,Playbill,Poor Richard,Ravie,Showcard Gothic,Snap ITC,Stencil,Wide Latin,Bebas Neue,Anton,Fredoka One,Creepster,Press Start 2P,Righteous,Staatliches,Luckiest Guy,Lilita One,Monoton,Orbitron,Audiowide,Bungee,Bungee Shade,Fascinate,Faster One,Shrikhand,Chango,Titan One,Black Ops One,Rye,Special Elite,Cinzel Decorative,Henny Penny,Butcherman,Nosifer,Eater,Frijole,Gloria,Ultra,Modak,Monofett,Bahianita,Wellfleet,Emilys Candy,Mystery Quest,Lemon,Barrio,Ruslan Display,Vast Shadow,Sancreek,Smokum,Wallpoet,Zen Dots,Iceland,Gugi,Jolly Lodger";
 const FNT_CLS=['Serif','Slab Serif','Sans Serif','Script','Monospace','Handwritten','Blackletter','Decorative'];
@@ -3373,230 +3250,12 @@ M.splice(hi3<0?M.length:hi3,0,['Plugin',()=>[...FSPlugin.list.map(pl=>[pl.name,n
 })();
 
 /* ===================================================================
-   PLUGIN "JAS OTOMATIS" (v1.0) — ganti pakaian subjek dengan jas pria / wanita
-   Menu: Plugin → Jas Otomatis. Hasil = layer baru "Jas" di atas foto (foto asli tidak diubah).
-   Alur: deteksi subjek otomatis (atau pakai seleksi Anda) → perkiraan leher & bahu → 3 titik yang bisa digeser
-         → jas digambar menutupi pakaian lama mengikuti siluet tubuh.
-   =================================================================== */
-(function(){
-/*JAS_CORE_START*/
-/* ---------- warna ---------- */
-const jasHex=c=>{c=(c||'#000000').replace('#','');if(c.length==3)c=c.replace(/./g,'$&$&');return[0,2,4].map(i=>parseInt(c.substr(i,2),16)||0)};
-const jasRgb=(r,g,b)=>'#'+[r,g,b].map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join('');
-/* f>0 = campur putih, f<0 = campur hitam */
-const jasShade=(c,f)=>{const [r,g,b]=jasHex(c),t=f<0?0:255,k=Math.abs(f);return jasRgb(r+(t-r)*k,g+(t-g)*k,b+(t-b)*k)};
-/* ---------- perkiraan leher & bahu dari mask subjek (profil lebar baris) ---------- */
-function jasEstimate(m,w,h){
- const cnt=new Int32Array(h),x0=new Int32Array(h).fill(w),x1=new Int32Array(h).fill(-1);let area=0;
- for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(m[y*w+x]){cnt[y]++;area++;if(x<x0[y])x0[y]=x;if(x>x1[y])x1[y]=x}
- if(area<w*h*.04||area>w*h*.68)return null;
- let top=-1;for(let y=0;y<h;y++)if(cnt[y]>=w*.02){top=y;break}if(top<0||top>h*.5)return null;
- const T=h-top,Wd=new Float32Array(h);for(let y=top;y<h;y++)Wd[y]=x1[y]>=0?x1[y]-x0[y]+1:0;
- const S=new Float32Array(h);for(let y=top;y<h;y++){let s=0,n=0;for(let k=-3;k<=3;k++){const v=Wd[y+k];if(v!==undefined&&y+k>=top){s+=v;n++}}S[y]=s/n}
- const hs=[];for(let y=Math.round(top+.08*T);y<=Math.round(top+.30*T);y++)hs.push(S[y]);hs.sort((a,b)=>a-b);const Wref=hs[hs.length>>1];if(!(Wref>w*.08))return null;
- /* baris saat lebar melewati 1.5x lebar kepala = lereng bahu */
- let yc=-1;for(let y=Math.round(top+.28*T);y<h;y++)if(S[y]>1.5*Wref){yc=y;break}if(yc<0)return null;
- /* leher = lebar minimum antara kepala dan lereng bahu */
- let yn=yc,wn=1e9;for(let y=Math.round(top+.2*T);y<=yc;y++)if(S[y]<wn){wn=S[y];yn=y}
- const hi=Math.min(h-1,yc+Math.round(.6*(h-yc)));let wm=0;for(let y=yc;y<=hi;y++)if(S[y]>wm)wm=S[y];
- let yt=yc;for(let y=yc;y<=hi;y++)if(S[y]>=.92*wm){yt=y;break}
- let xl=1e9,xr=-1;for(let y=Math.max(yc,yt-1);y<=Math.min(h-1,yt+1);y++){if(x0[y]<xl)xl=x0[y];if(x1[y]>xr)xr=x1[y]}
- const u=xr-xl;if(u<w*.3)return null;
- /* titik tengah leher dari kepala (bukan dari bahu) */
- let sx=0,sn=0;for(let y=yn-2;y<=yn+2;y++)if(x1[y]>=0){sx+=(x0[y]+x1[y])/2;sn++}const nx=sx/sn;
- return{N:[nx,yn+.30*(yt-yn)],L:[xl,yt],R:[xr,yt],nwU:Math.max(.07,Math.min(.17,(wn/2)/u)),top,yn,yc,yt,wn,ok:true}}
-/* tebakan bila deteksi gagal / tidak meyakinkan */
-function jasPrior(w,h){return{N:[w/2,h*.62],L:[w*.08,h*.74],R:[w*.92,h*.74],nwU:.11,ok:false}}
-/* ---------- tata letak lokal dari 3 titik ---------- */
-function jasLayout(g){const dx=g.R[0]-g.L[0],dy=g.R[1]-g.L[1],u=Math.max(8,Math.hypot(dx,dy));let th=Math.atan2(dy,dx);th=Math.max(-.22,Math.min(.22,th));
- const c=Math.cos(-th),s=Math.sin(-th),loc=p=>{const x=p[0]-g.N[0],y=p[1]-g.N[1];return[(x*c-y*s)/u,(x*s+y*c)/u]};
- const l=loc(g.L),r=loc(g.R);return{u,th,N:g.N,nw:g.nwU,ys:Math.max(.02,Math.min(.4,(l[1]+r[1])/2)),xl:l[0],xr:r[0]}}
-/* ---------- bentuk (satuan = lebar bahu u; titik asal = pangkal leher; y ke bawah) ---------- */
-const jasMir=p=>p.map(([x,y])=>[-x,y]);
-const jasCurve=(a,b,c,d,n)=>{const o=[];for(let i=0;i<=n;i++){const t=i/n,q=1-t;o.push([q*q*q*a[0]+3*q*q*t*b[0]+3*q*t*t*c[0]+t*t*t*d[0],q*q*q*a[1]+3*q*q*t*b[1]+3*q*t*t*c[1]+t*t*t*d[1]])}return o};
-function jasShapes(LY,o){const f=o.g=='f',nw=LY.nw,c0=nw+.03,ys=LY.ys,dep=o.depth||1,Vd=(f?.60:.68)*dep;
-  /* garis atas jas (lereng bahu) -> area tubuh yang diganti; ujungnya mengikuti titik bahu (xl, xr) */
- const lift=(o.lift||0)+(o.useMask?.07:0),xl=Math.min(-.3,LY.xl),xr=Math.max(.3,LY.xr);
- const shL=jasCurve([-c0,-.05-lift],[-c0-.10,-.045-lift],[xl*.78,ys-.075-lift],[xl,ys-.04-lift],14),shR=jasCurve([c0,-.05-lift],[c0+.10,-.045-lift],[xr*.78,ys-.075-lift],[xr,ys-.04-lift],14);   /* neck -> tip */
- const clip=[[-3,ys-.04-lift],...shL.slice().reverse(),[-c0,0],[c0,0],...shR,[3,ys-.04-lift],[3,14],[-3,14]];
- const mg=o.useMask?.10:.012,lim=[xl-mg,xr+mg],core=[[-.34,ys*.5],[.34,ys*.5],[.34,14],[-.34,14]];
- const V=[[-c0+.012,-.03],[c0-.012,-.03],[0,Vd]];
- const ops=[];const P=(pts,fill,x)=>ops.push(Object.assign({k:'poly',pts,fill},x||{}));
- /* bayangan di leher tepat di atas kerah */
- P([[-nw*1.05,-.045],[nw*1.05,-.045],[nw*.8,.0],[-nw*.8,.0]],'#000',{a:.28,blur:.018});
- /* kemeja / blus mengisi V */
- P(V,'$shirt',{clip:'V'});
- P([[-c0+.012,-.03],[-c0+.05,-.03],[.014,Vd-.02],[0,Vd]],'#000',{a:.20,blur:.012,clip:'V'});
- P([[c0-.012,-.03],[c0-.05,-.03],[-.014,Vd-.02],[0,Vd]],'#000',{a:.20,blur:.012,clip:'V'});
- const st=o.style;
- if(!f&&st=='dasi'){ /* dasi panjang */
-  P([[-.030,.040],[.030,.040],[.040,.100],[.012,.128],[-.012,.128],[-.040,.100]],'$tie',{clip:'V'});
-  P([[-.024,.118],[.024,.118],[.066,1.0],[0,1.08],[-.066,1.0]],'$tie',{clip:'V'});
-  P([[-.012,.14],[.002,.14],[.012,.95],[-.022,.95]],'#fff',{a:.16,clip:'V'});
-  P([[-.034,.098],[.034,.098],[.040,.100],[.012,.128],[-.012,.128],[-.040,.100]],'#000',{a:.25,clip:'V'});
- }else if(!f&&st=='kupu'){
-  P([[-.018,.03],[-.108,-.004],[-.100,.108],[-.018,.072]],'$tie',{clip:'V'});
-  P([[.018,.03],[.108,-.004],[.100,.108],[.018,.072]],'$tie',{clip:'V'});
-  P([[-.020,.028],[.020,.028],[.020,.076],[-.020,.076]],'$tie',{shade:-.25,clip:'V'});
- }else if(!f&&st=='terbuka'){
-  P([[-.004,.05],[.004,.05],[.004,Vd],[-.004,Vd]],'#000',{a:.14,clip:'V'});
-  for(let i=0;i<3;i++)ops.push({k:'dot',x:0,y:.16+i*.2,r:.011,fill:'$shirtd',clip:'V'});
- }
- /* skin patch untuk leher bulat / V (warna kulit diambil dari foto) */
- if(f&&st=='bulat'){const a=[];for(let i=0;i<=16;i++){const t=Math.PI*i/16;a.push([-(nw+.012)*Math.cos(t),-.03+.085*Math.sin(t)])}P([[-(nw+.012),-.05],[(nw+.012),-.05],...a.slice().reverse()],'$skin',{blur:.006,skinFix:1})}
- if(f&&st=='v'){P([[-(nw+.02),-.05],[nw+.02,-.05],[nw+.02,-.03],[0,.15],[-(nw+.02),-.03]],'$skin',{blur:.006,skinFix:1});
-  P([[-(nw+.02),-.03],[0,.15],[0,.14],[-(nw+.014),-.03]],'#000',{a:.16,blur:.004})}
- /* kerah kemeja / blus */
- if(st=='dasi'||st=='kupu'||st=='terbuka'||st=='kerah'){const k=f?.8:1,wing=[[-.012,.040*k],[-nw,-.095*k],[-(nw+.045),-.045*k],[-(nw+.060),.03*k],[-.095,.125*k]];
-  P(wing,'$shirt',{stroke:'$shirtd',sw:.0032});P(jasMir(wing),'$shirt',{stroke:'$shirtd',sw:.0032});
-  P([[-.012,.04*k],[-.095,.125*k],[-.07,.09*k]],'#000',{a:.10});P([[.012,.04*k],[.095,.125*k],[.07,.09*k]],'#000',{a:.10})}
- /* lapel (kerah jas) */
- const w1=f?.6:1,lp=[[-c0,-.035],[-(c0+.075*w1),-.04],[-(c0+.145*w1),.045],[-(c0+.095*w1),.085],[-(c0+.19*w1),.20],[-(c0+.10*w1),.44*Vd/.68],[-.045,Vd-.02],[0,Vd]];
- P(lp,'$jlight',{stroke:'$jdark',sw:.0042});P(jasMir(lp),'$jlight',{stroke:'$jdark',sw:.0042});
- P([[-c0,-.035],[-(c0+.075*w1),-.04],[-(c0+.145*w1),.045]],'#fff',{a:.07});P([[c0,-.035],[(c0+.075*w1),-.04],[(c0+.145*w1),.045]],'#fff',{a:.07});
- /* garis depan jas + kancing */
- ops.push({k:'line',pts:[[0,Vd],[.003,14]],stroke:'$jdark',sw:.0055});ops.push({k:'line',pts:[[.006,Vd],[.009,14]],stroke:'#fff',sw:.0018,a:.10});
- ops.push({k:'dot',x:.022,y:Vd+.07,r:.0165,fill:'$jdark'});ops.push({k:'dot',x:.022,y:Vd+.34,r:.0165,fill:'$jdark'});
- ops.push({k:'dot',x:.019,y:Vd+.065,r:.006,fill:'#fff',a:.35});ops.push({k:'dot',x:.019,y:Vd+.335,r:.006,fill:'#fff',a:.35});
- return{clip,V,ops,lim,core,Vd}}
-/*JAS_CORE_END*/
-const JM=['#1b1c20','#1f2a44','#3a3f4a','#6b6f78','#4a3a2e','#2f3b2f'],JF=['#1b1c20','#1f2a44','#2b2d33','#5b1f2b','#6b6f78','#d9cdbd'],SH=['#f4f4f2','#cfe0f2','#efe6d6','#f1d7de','#2a2a2e'],TI=['#8e1b24','#243a6b','#1f5a3a','#c9a227','#4a4a52','#6a2c7a'];
-const STY={m:[['dasi','Dasi panjang'],['kupu','Dasi kupu-kupu'],['terbuka','Kerah terbuka (tanpa dasi)']],f:[['kerah','Blus berkerah'],['bulat','Leher bulat'],['v','Leher V']]};
-let NOISE=null;const noise=()=>{if(NOISE)return NOISE;const c=mk(128,128),g=c.getContext('2d'),im=g.createImageData(128,128),d=im.data;let s=12345;for(let i=0;i<d.length;i+=4){s=(s*1664525+1013904223)>>>0;const v=s>>>24;d[i]=d[i+1]=d[i+2]=v;d[i+3]=255}g.putImageData(im,0,0);return NOISE=c};
-/* mask lembut: blur + ambang -> melebar sedikit, menutup lubang kecil, tepi halus */
-function jasSoftMask(src,W,H,r){const c=mk(W,H),g=c.getContext('2d');g.filter='blur('+r+'px)';g.drawImage(src,0,0,W,H);g.filter='none';
- const im=g.getImageData(0,0,W,H),d=im.data;for(let i=3;i<d.length;i+=4){const t=Math.min(1,Math.max(0,(d[i]/255-.10)/.35));d[i]=t*t*(3-2*t)*255}g.putImageData(im,0,0);return c}
-/* ---------- pelukis jas: menghasilkan kanvas W x H (transparan) berisi jas ---------- */
-function jasRender(W,H,G,o,maskC){
- const LY=jasLayout(G),S=jasShapes(LY,o),u=LY.u,N=LY.N,out=mk(W,H),g=out.getContext('2d');
- const tf=c=>{c.translate(N[0],N[1]);c.rotate(LY.th);c.scale(u,u)};
- const path=(c,p)=>{c.beginPath();for(let i=0;i<p.length;i++)i?c.lineTo(p[i][0],p[i][1]):c.moveTo(p[i][0],p[i][1]);c.closePath()};
- const bf=o.bright||1,J=bf>=1?jasShade(o.jacket,(bf-1)*.6):jasShade(o.jacket,(bf-1)*.9);
- const pal={'$shirt':o.shirt,'$shirtd':jasShade(o.shirt,-.22),'$tie':o.tie,'$jlight':jasShade(J,.11),'$jdark':jasShade(J,-.42),'$skin':o.skin||'#d6a58b'};
- const colr=(v,sh)=>{const c=pal[v]||v;return sh?jasShade(c,sh):c};
- /* 1. area tubuh yang diganti = di bawah garis bahu, dalam batas bahu, dan (opsional) di dalam siluet subjek */
- const body=mk(W,H),bg=body.getContext('2d');
- bg.save();tf(bg);path(bg,S.clip);bg.fillStyle='#000';bg.fill();bg.restore();
- bg.globalCompositeOperation='destination-in';bg.save();tf(bg);bg.fillStyle='#000';bg.fillRect(S.lim[0],-1,S.lim[1]-S.lim[0],24);bg.restore();
- if(o.useMask&&maskC){const m=jasSoftMask(maskC,W,H,Math.max(1,.016*u)),cg=m.getContext('2d');cg.save();tf(cg);path(cg,S.core);cg.fillStyle='#000';cg.fill();cg.restore();bg.globalCompositeOperation='destination-in';bg.drawImage(m,0,0)}
- /* 2. kain: warna + cahaya + tekstur, lalu bayangan tepi supaya terlihat bervolume */
- const fab=mk(W,H),fg=fab.getContext('2d');fg.fillStyle=J;fg.fillRect(0,0,W,H);
- const gx=N[0],gy=N[1]+.55*u,gr=fg.createRadialGradient(gx,gy,0,gx,gy,.95*u);gr.addColorStop(0,'rgba(255,255,255,.10)');gr.addColorStop(1,'rgba(0,0,0,.16)');fg.fillStyle=gr;fg.fillRect(0,0,W,H);
- if((o.tex||0)>0){const k=Math.max(.5,u/420);fg.save();fg.globalCompositeOperation='soft-light';fg.globalAlpha=Math.min(1,o.tex*.9);fg.scale(k,k);fg.fillStyle=fg.createPattern(noise(),'repeat');fg.fillRect(0,0,W/k,H/k);fg.restore()}
- fg.globalCompositeOperation='destination-in';fg.drawImage(body,0,0);
- const sh=mk(W,H),sg=sh.getContext('2d');sg.fillStyle='#000';sg.fillRect(0,0,W,H);sg.globalCompositeOperation='destination-out';sg.filter='blur('+(.045*u)+'px)';sg.drawImage(body,0,0);
- fg.globalCompositeOperation='source-atop';fg.globalAlpha=.42;fg.drawImage(sh,0,0);fg.globalAlpha=1;fg.globalCompositeOperation='source-over';
- g.drawImage(fab,0,0);
- /* 3. kemeja/blus, dasi, kerah, lapel, kancing */
- g.save();tf(g);
- for(const op of S.ops){g.save();if(op.clip=='V'){path(g,S.V);g.clip()}
-  g.globalAlpha=op.a==null?1:op.a;g.filter=op.blur?'blur('+(op.blur*u)+'px)':'none';
-  if(op.k=='poly'){path(g,op.pts);g.fillStyle=colr(op.fill,op.shade);g.fill();if(op.stroke){g.filter='none';g.globalAlpha=.85;g.lineWidth=op.sw;g.lineJoin='round';g.strokeStyle=colr(op.stroke);g.stroke()}}
-  else if(op.k=='line'){g.beginPath();for(let i=0;i<op.pts.length;i++)i?g.lineTo(op.pts[i][0],op.pts[i][1]):g.moveTo(op.pts[i][0],op.pts[i][1]);g.lineWidth=op.sw;g.lineCap='round';g.strokeStyle=colr(op.stroke);g.stroke()}
-  else if(op.k=='dot'){g.beginPath();g.arc(op.x,op.y,op.r,0,7);g.fillStyle=colr(op.fill);g.fill()}
-  g.restore()}
- g.restore();return out}
-/* ---------- deteksi subjek di Web Worker milik "Select subject" (dipakai bersama) ---------- */
-function jasSubject(d,w,h){return new Promise(res=>{try{if(typeof SUBJ_BUSY!=='undefined'&&SUBJ_BUSY){res(null);return}
- const wk=subjWorker();SUBJ_BUSY=true;const fin=r=>{SUBJ_BUSY=false;res(r)};
- wk.onmessage=e=>fin(e.data&&e.data.ok?new Uint8ClampedArray(e.data.out):null);wk.onerror=()=>fin(null);
- const buf=d.slice().buffer;wk.postMessage({buf,w,h},[buf])}catch(e){SUBJ_BUSY=false;try{res(subjectCompute(d,w,h))}catch(_){res(null)}}})}
-/* warna kulit di atas pangkal leher (untuk gaya leher bulat / V) */
-function jasSkinAt(photoC,G){const LY=jasLayout(G),u=LY.u,W=photoC.width,H=photoC.height;let x=Math.round(G.N[0]-.05*u),y=Math.round(G.N[1]-.15*u),w=Math.max(2,Math.round(.10*u)),h=Math.max(2,Math.round(.08*u));
- x=Math.max(0,Math.min(W-2,x));y=Math.max(0,Math.min(H-2,y));w=Math.min(w,W-x);h=Math.min(h,H-y);
- try{const d=photoC.getContext('2d').getImageData(x,y,w,h).data;let r=0,g=0,b=0;const n=d.length/4;for(let i=0;i<d.length;i+=4){r+=d[i];g+=d[i+1];b+=d[i+2]}return jasRgb(r/n,g/n,b/n)}catch(e){return'#d6a58b'}}
-function jasCss(){if(document.getElementById('jasCss'))return;const s=document.createElement('style');s.id='jasCss';s.textContent=`
-.jsw{display:flex;gap:14px;align-items:flex-start;max-width:96vw}.jsp{flex:1 1 auto;min-width:0}.jsp canvas{display:block;max-width:100%;max-height:68vh;margin:0 auto;border-radius:6px;background:#222;touch-action:none;cursor:crosshair}
-.jsc{flex:0 0 250px;display:flex;flex-direction:column;gap:9px;font-size:12px}.jsc b{display:block;margin-bottom:4px;font-weight:600}.jsc label{display:flex;align-items:center;gap:6px}.jsc input[type=range]{flex:1}
-.jsg{display:flex;gap:6px}.jsg button{flex:1;padding:6px 8px;border:1px solid #555;border-radius:6px;background:#2a2a2a;color:#eee;cursor:pointer}.jsg button.on{background:#2b6cdf;border-color:#2b6cdf}
-.jss{display:flex;flex-wrap:wrap;gap:5px;align-items:center}.jss .sw{width:24px;height:24px;border-radius:5px;border:2px solid #555;cursor:pointer;padding:0}.jss .sw.on{border-color:#fff;box-shadow:0 0 0 1px #2b6cdf}.jss input[type=color]{width:28px;height:26px;padding:0;border:0;background:none}
-.jst{font-size:11px;color:#9ab;line-height:1.45}.jsx{padding:6px 10px;border:1px solid #555;border-radius:6px;background:#2a2a2a;color:#eee;cursor:pointer}
-@media(max-width:760px){.jsw{flex-direction:column}.jsc{flex:none;width:100%}}`;document.head.append(s)}
-/* ---------- dialog ---------- */
-function jasOpen(gender){
- if(!cur||!L.length)return toast('Buka foto dulu, lalu jalankan plugin ini');
- jasCss();render();
- const sc=Math.min(1,880/Math.max(D.w,D.h)),ww=Math.max(2,Math.round(D.w*sc)),wh=Math.max(2,Math.round(D.h*sc));
- const photoC=mk(ww,wh);photoC.getContext('2d').drawImage(cv,0,0,ww,wh);
- const st={g:gender,style:gender=='m'?'dasi':'kerah',jacket:gender=='m'?JM[1]:JF[2],shirt:SH[0],tie:TI[0],depth:1,lift:0,tex:.5,bright:1,useMask:true,G:jasPrior(ww,wh),maskC:null,touched:false,closed:false,skin:'#d6a58b',seq:0};
- const swatches=(id,list)=>`<div class="jss" id="${id}">${list.map(c=>`<button class="sw" data-c="${c}" style="background:${c}" title="${c}"></button>`).join('')}<input type="color" value="${list[0]}" title="Warna lain"></div>`;
- const body=`<div class="jsw"><div class="jsp"><canvas id="jsPv"></canvas></div><div class="jsc">
-  <div><b>Jenis</b><div class="jsg" id="jsGen"><button data-g="m">Jas pria</button><button data-g="f">Jas wanita</button></div></div>
-  <div><b>Gaya</b><select id="jsStyle" style="width:100%"></select></div>
-  <div><b>Warna jas</b><div id="jsJW"></div></div>
-  <div><b>Kemeja / blus</b>${swatches('jsSW',SH)}</div>
-  <div id="jsTieRow"><b>Dasi</b>${swatches('jsTW',TI)}</div>
-  <label>Kedalaman V<input type="range" id="jsDep" min="70" max="135" value="100"></label>
-  <label>Garis bahu naik<input type="range" id="jsLift" min="0" max="14" value="0"></label>
-  <label>Tekstur kain<input type="range" id="jsTex" min="0" max="100" value="50"></label>
-  <label>Kecerahan jas<input type="range" id="jsBr" min="70" max="130" value="100"></label>
-  <label><input type="checkbox" id="jsMask" checked> Ikuti siluet subjek</label>
-  <label id="jsSelRow" style="display:none"><input type="checkbox" id="jsSel" checked> Pakai seleksi saya sebagai subjek</label>
-  <button class="jsx" id="jsRe">Deteksi ulang subjek</button>
-  <div class="jst" id="jsSt"></div></div></div>`;
- const o=fsDlg('Jas Otomatis',body,'Terapkan',()=>{try{jasApply(st,photoC,ww,wh)}catch(err){console.error(err);toast('Gagal membuat jas: '+err.message);return false}st.closed=true},()=>{st.closed=true});
- const q=s=>o.querySelector(s),fb=o.querySelector('.fbox');fb.style.width='min(1020px,96vw)';fb.style.maxWidth='96vw';fb.style.maxHeight='94vh';fb.style.overflow='auto';
- const pv=q('#jsPv');pv.width=ww;pv.height=wh;const status=t=>{q('#jsSt').textContent=t};
- let raf=0;const redraw=()=>{if(raf)return;raf=requestAnimationFrame(()=>{raf=0;if(st.closed)return;draw()})};
- const opts=()=>({g:st.g,style:st.style,jacket:st.jacket,shirt:st.shirt,tie:st.tie,depth:st.depth,lift:st.lift,tex:st.tex,bright:st.bright,useMask:st.useMask&&!!st.maskC,skin:st.skin});
- function draw(){st.skin=jasSkinAt(photoC,st.G);const c=pv.getContext('2d');c.clearRect(0,0,ww,wh);c.drawImage(photoC,0,0);
-  c.drawImage(jasRender(ww,wh,st.G,opts(),st.maskC),0,0);
-  const r=pv.getBoundingClientRect(),k=r.width?ww/r.width:1;c.lineWidth=2*k;
-  for(const [key,col,lab] of [['N','#3ddc84','Leher'],['L','#ffd23f','Bahu'],['R','#ffd23f','Bahu']]){const p=st.G[key];c.beginPath();c.arc(p[0],p[1],7*k,0,7);c.fillStyle=col;c.fill();c.strokeStyle='#000';c.stroke();c.font=(11*k)+'px system-ui,sans-serif';c.fillStyle='#fff';c.strokeStyle='#000';c.lineWidth=3*k;c.strokeText(lab,p[0]+10*k,p[1]-9*k);c.fillText(lab,p[0]+10*k,p[1]-9*k);c.lineWidth=2*k}}
- /* seret 3 titik */
- let dk=null;const pos=e=>{const r=pv.getBoundingClientRect();return[(e.clientX-r.left)*ww/r.width,(e.clientY-r.top)*wh/r.height]};
- pv.addEventListener('pointerdown',e=>{const p=pos(e),r=pv.getBoundingClientRect();let best=null,bd=20*ww/r.width;for(const key of['N','L','R']){const d=Math.hypot(st.G[key][0]-p[0],st.G[key][1]-p[1]);if(d<bd){bd=d;best=key}}if(best){dk=best;st.touched=true;pv.setPointerCapture(e.pointerId);e.preventDefault()}});
- pv.addEventListener('pointermove',e=>{if(!dk)return;const p=pos(e);st.G[dk]=[Math.max(0,Math.min(ww,p[0])),Math.max(0,Math.min(wh,p[1]))];redraw()});
- const up=()=>{dk=null};pv.addEventListener('pointerup',up);pv.addEventListener('pointercancel',up);
- /* kontrol */
- const mark=(id,c)=>{q('#'+id).querySelectorAll('.sw').forEach(b=>b.classList.toggle('on',b.dataset.c==c))};
- const fillJ=()=>{q('#jsJW').innerHTML=swatches('jsJ',st.g=='m'?JM:JF);mark('jsJ',st.jacket)};
- const syncUI=()=>{q('#jsGen').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.g==st.g));q('#jsStyle').innerHTML=STY[st.g].map(s=>`<option value="${s[0]}">${s[1]}</option>`).join('');q('#jsStyle').value=st.style;q('#jsTieRow').style.display=st.g=='m'&&st.style!='terbuka'?'':'none';fillJ();mark('jsSW',st.shirt);mark('jsTW',st.tie)};
- q('#jsGen').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.dataset.g==st.g)return;st.g=b.dataset.g;st.style=STY[st.g][0][0];st.jacket=st.g=='m'?JM[1]:JF[2];syncUI();redraw()});
- q('#jsStyle').addEventListener('change',e=>{st.style=e.target.value;q('#jsTieRow').style.display=st.g=='m'&&st.style!='terbuka'?'':'none';redraw()});
- const swEv=(id,key)=>{const r=q('#'+id);r.addEventListener('click',e=>{const b=e.target.closest('.sw');if(!b)return;st[key]=b.dataset.c;mark(id,st[key]);redraw()});r.addEventListener('input',e=>{if(e.target.type=='color'){st[key]=e.target.value;mark(id,'');redraw()}})};
- const jw=q('#jsJW');jw.addEventListener('click',e=>{const b=e.target.closest('.sw');if(!b)return;st.jacket=b.dataset.c;mark('jsJ',st.jacket);redraw()});jw.addEventListener('input',e=>{if(e.target.type=='color'){st.jacket=e.target.value;mark('jsJ','');redraw()}});
- swEv('jsSW','shirt');swEv('jsTW','tie');
- const sl=(id,fn)=>q('#'+id).addEventListener('input',e=>{fn(+e.target.value);redraw()});
- sl('jsDep',v=>st.depth=v/100);sl('jsLift',v=>st.lift=v/100);sl('jsTex',v=>st.tex=v/100);sl('jsBr',v=>st.bright=v/100);
- q('#jsMask').addEventListener('change',e=>{st.useMask=e.target.checked;redraw()});
- q('#jsSel').addEventListener('change',()=>detect());q('#jsRe').addEventListener('click',()=>{st.touched=false;detect()});
- /* deteksi subjek + perkiraan leher & bahu */
- async function detect(){const my=++st.seq;status('Mendeteksi subjek… (beberapa detik, tetap bisa menggeser titik)');
-  const segW=Math.min(480,ww),segH=Math.max(2,Math.round(wh*segW/ww)),sc2=mk(segW,segH),sg=sc2.getContext('2d');let mask=null,fromSel=false;
-  if(SEL&&SEL.m&&SEL.m.width==D.w&&q('#jsSel').checked){fromSel=true;sg.drawImage(SEL.m,0,0,segW,segH);const d=sg.getImageData(0,0,segW,segH).data;mask=new Uint8ClampedArray(segW*segH);let n=0;for(let i=0;i<mask.length;i++)if(d[i*4+3]>127){mask[i]=255;n++}if(n<mask.length*.02)mask=null}
-  else{sg.drawImage(photoC,0,0,segW,segH);mask=await jasSubject(sg.getImageData(0,0,segW,segH).data,segW,segH)}
-  if(st.closed||my!=st.seq)return;
-  if(!mask){st.maskC=null;st.useMask=false;q('#jsMask').checked=false;if(!st.touched)st.G=jasPrior(ww,wh);status('Subjek tidak terdeteksi otomatis. Geser titik Leher (hijau) dan Bahu (kuning) ke posisi yang pas. Tips: buat seleksi subjek dulu (Quick Selection / Lasso) lalu buka plugin ini lagi.');draw();return}
-  const mc=mk(segW,segH),mg=mc.getContext('2d'),im=mg.createImageData(segW,segH);for(let i=0;i<mask.length;i++)if(mask[i])im.data[i*4+3]=255;mg.putImageData(im,0,0);
-  st.maskC=mk(ww,wh);st.maskC.getContext('2d').drawImage(mc,0,0,ww,wh);
-  const e=jasEstimate(mask,segW,segH),k=ww/segW;
-  if(e){st.useMask=true;q('#jsMask').checked=true;if(!st.touched)st.G={N:[e.N[0]*k,e.N[1]*k],L:[e.L[0]*k,e.L[1]*k],R:[e.R[0]*k,e.R[1]*k],nwU:e.nwU};status((fromSel?'Memakai seleksi Anda. ':'Subjek terdeteksi. ')+'Periksa 3 titik: Leher (hijau) di pangkal leher, Bahu (kuning) di ujung bahu kiri & kanan. Geser bila perlu, lalu Terapkan.')}
-  else{st.useMask=false;q('#jsMask').checked=false;if(!st.touched)st.G=jasPrior(ww,wh);status('Subjek terdeteksi tetapi leher/bahu tidak pasti (latar ramai atau kepala terpotong). Geser 3 titik ke leher & bahu. Untuk hasil terbaik buat seleksi subjek dulu.')}
-  draw()}
- q('#jsSelRow').style.display=SEL&&SEL.m&&SEL.m.width==D.w?'':'none';
- syncUI();draw();detect()}
-/* ---------- terapkan: render beresolusi penuh hanya di area jas, jadikan layer baru ---------- */
-function jasApply(st,photoC,ww,wh){
- const k=D.w/ww,Gd={N:st.G.N.map(v=>v*k),L:st.G.L.map(v=>v*k),R:st.G.R.map(v=>v*k),nwU:st.G.nwU},LYd=jasLayout(Gd),u=LYd.u;
- const bx=Math.max(0,Math.floor(Math.min(Gd.L[0],Gd.R[0],Gd.N[0])-.16*u)),bx1=Math.min(D.w,Math.ceil(Math.max(Gd.L[0],Gd.R[0],Gd.N[0])+.16*u)),by=Math.max(0,Math.floor(Math.min(Gd.N[1]-.22*u,Gd.L[1]-.12*u,Gd.R[1]-.12*u))),bw=bx1-bx,bh=D.h-by;
- if(bw<8||bh<8)throw new Error('area jas di luar gambar – geser titik');
- const Gs={N:[Gd.N[0]-bx,Gd.N[1]-by],L:[Gd.L[0]-bx,Gd.L[1]-by],R:[Gd.R[0]-bx,Gd.R[1]-by],nwU:Gd.nwU};
- let mc=null;if(st.useMask&&st.maskC){mc=mk(bw,bh);mc.getContext('2d').drawImage(st.maskC,bx/k,by/k,bw/k,bh/k,0,0,bw,bh)}
- const o={g:st.g,style:st.style,jacket:st.jacket,shirt:st.shirt,tie:st.tie,depth:st.depth,lift:st.lift,tex:st.tex,bright:st.bright,useMask:!!mc,skin:jasSkinAt(photoC,st.G)};
- const suit=jasRender(bw,bh,Gs,o,mc);
- addLayer(st.g=='m'?'Jas Pria':'Jas Wanita',suit,bx,by);push('Jas otomatis');sync();toast('Jas ditambahkan sebagai layer baru – foto asli tetap utuh (sembunyikan layer untuk membandingkan)')}
-FSPlugin.register({id:'jas-otomatis',name:'Jas Otomatis',version:'1.0',
- menu:()=>[['Jas Pria…',()=>jasOpen('m')],['Jas Wanita…',()=>jasOpen('f')],'-',['Tentang plugin Jas Otomatis…',()=>msgBox('Jas Otomatis\n\nMengganti pakaian subjek dengan jas pria/wanita (cocok untuk pas foto). Hasil berupa layer baru, foto asli tidak diubah.\n\nCara pakai: buka foto → Plugin → Jas Otomatis → periksa 3 titik (Leher, Bahu kiri, Bahu kanan) dan geser bila perlu → pilih gaya & warna → Terapkan.\n\nCatatan: deteksi otomatis terbaik pada latar polos. Untuk latar ramai, buat seleksi subjek dulu (Quick Selection/Lasso) lalu buka plugin. Rambut panjang yang menutupi bahu akan tertutup jas. Perhatikan: pas foto resmi (KTP/paspor/visa) biasanya melarang foto yang diedit – cek aturan instansi.')]]});
-})();
-
-/* ===================================================================
    NOTIFIKASI PEMBARUAN APLIKASI
    Aplikasi mengambil file version.json dari alamat yang Anda atur,
    lalu menampilkan pemberitahuan jika versinya lebih baru dari APP_VERSION.
    =================================================================== */
 (function(){
-const APP_VERSION='1.5.1';          /* NAIKKAN angka ini setiap kali Anda merilis index.html baru */
+const APP_VERSION='1.3.1';          /* NAIKKAN angka ini setiap kali Anda merilis index.html baru */
 try{LS.set('fs_appver',APP_VERSION)}catch(e){}   /* dibaca splash.html untuk menampilkan lencana "Aplikasi diperbarui" */
 const UPDATE_URL_DEFAULT='https://raw.githubusercontent.com/JustBadboy/fotoshop/refs/heads/main/version.json';   /* GANTI USER/REPO dengan akun & repo GitHub Anda. Satu-satunya yang perlu diisi; pengguna tidak perlu memasukkan apa pun. */
 const vc=(a,b)=>{const x=String(a).split('.').map(n=>parseInt(n)||0),y=String(b).split('.').map(n=>parseInt(n)||0);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0?1:-1}return 0};
@@ -3777,7 +3436,7 @@ window.dockUpdate=function(){
    $$('.lkb[data-lk=pos],.lkb[data-lk=all]').forEach(b=>b.classList.toggle('on',!!A.lock))}
   histRefresh();cpSync();
  }catch(e){}};
-setInterval(cpSync,300);
+setInterval(()=>{if(!document.hidden)cpSync()},800);
 drawPick();cpSync();
 })();
 </script>
